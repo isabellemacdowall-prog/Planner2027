@@ -259,6 +259,16 @@ object Store {
 
     fun clearAll(ctx: Context) = prefs(ctx).edit().clear().apply()
 
+    // run sheet widget day: an offset from today that falls back to today after 3 hours untouched
+    fun sheetOffset(ctx: Context): Int {
+        val p = prefs(ctx)
+        if (System.currentTimeMillis() - p.getLong("sheet_offset_at", 0) > 3 * 3600_000L) return 0
+        return p.getInt("sheet_offset", 0)
+    }
+
+    fun setSheetOffset(ctx: Context, offset: Int) =
+        prefs(ctx).edit().putInt("sheet_offset", offset.coerceIn(-30, 60)).putLong("sheet_offset_at", System.currentTimeMillis()).apply()
+
     // small flags
     fun flag(ctx: Context, key: String) = prefs(ctx).getBoolean("flag_$key", false)
     fun setFlag(ctx: Context, key: String, v: Boolean = true) = prefs(ctx).edit().putBoolean("flag_$key", v).apply()

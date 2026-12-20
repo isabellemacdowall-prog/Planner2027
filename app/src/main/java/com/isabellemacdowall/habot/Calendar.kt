@@ -51,7 +51,7 @@ object Calendars {
         )
         try {
             ctx.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, proj, null, null, null)?.use { c ->
-                while (c.moveToNext()) out += CalSource(c.getLong(0).toString(), c.getString(1) ?: "Calendar", c.getString(2) ?: "", c.getInt(3))
+                while (c.moveToNext()) out += CalSource(c.getLong(0).toString(), (c.getString(1) ?: "Calendar").let { if (it.contains('@')) "Personal" else it }, c.getString(2) ?: "", c.getInt(3))
             }
         } catch (e: SecurityException) { }
         return out
@@ -75,7 +75,7 @@ object Calendars {
             ctx.contentResolver.query(b.build(), proj, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
                 while (c.moveToNext()) {
                     val calId = c.getLong(8).toString()
-                    val name = c.getString(7) ?: "Calendar"
+                    val name = (c.getString(7) ?: "Calendar").let { if (it.contains('@')) "Personal" else it }
                     val mode = s.deviceModes[calId] ?: defaultModeFor(name)
                     if (mode == "hide") continue
                     if (c.getInt(9) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue

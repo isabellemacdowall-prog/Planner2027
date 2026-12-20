@@ -75,12 +75,16 @@ class HabitsWidget : AppWidgetProvider() {
                     v.setImageViewResource(R.id.habot, Poses.habitPose(ctx, mood))
                 } else v.setViewVisibility(R.id.habot_frame, View.GONE)
                 v.setTextViewText(R.id.line, Poses.habitLine(ctx, mood))
-                v.setTextViewText(R.id.water, Widgets.litres(d.water))
-                v.setTextViewText(R.id.water_goal, " of " + Widgets.litres(s.waterGoal) + " water")
-                val parts = mutableListOf("Walk ${d.walk}/${s.walkGoal}")
-                if (s.workoutOn) parts += if (d.workout) "Workout ✓" else "No workout yet"
-                if (s.moodOn) parts += if (d.mood >= 0) "Mood: ${MOODS[d.mood]}" else "Mood: –"
-                v.setTextViewText(R.id.status, parts.joinToString(" · "))
+                fun bar(key: Int, bar: Int, value: Int, max: Int, text: String) {
+                    v.setProgressBar(bar, 100, if (max <= 0) 0 else (value * 100 / max).coerceIn(0, 100), false)
+                    v.setTextViewText(key, text)
+                }
+                bar(R.id.val_water, R.id.bar_water, d.water, s.waterGoal, Widgets.litres(d.water).removeSuffix(" L") + "/" + Widgets.litres(s.waterGoal))
+                bar(R.id.val_walk, R.id.bar_walk, d.walk, s.walkGoal, "${d.walk}/${s.walkGoal}m")
+                v.setViewVisibility(R.id.row_workout, if (s.workoutOn) View.VISIBLE else View.GONE)
+                bar(R.id.val_workout, R.id.bar_workout, if (d.workout) 1 else 0, 1, if (d.workout) "Done" else "–")
+                v.setViewVisibility(R.id.row_mood, if (s.moodOn) View.VISIBLE else View.GONE)
+                bar(R.id.val_mood, R.id.bar_mood, d.mood + 1, MOODS.size, if (d.mood >= 0) MOODS[d.mood] else "–")
                 v.setTextViewText(R.id.streak, if (streak > 0) "🔥 $streak-day streak" else "Start a streak today")
                 v.setTextViewText(R.id.btn_water, "+${s.waterStep} ml")
                 v.setTextViewText(R.id.btn_walk, "+${s.walkStep} min")
@@ -147,16 +151,45 @@ class RunSheetWidget : AppWidgetProvider() {
             return main to sub
         }
 
+        fun dayLabel(date: LocalDate): String {
+            val today = LocalDate.now()
+            return when (date) {
+                today -> "Today"
+                today.plusDays(1) -> "Tomorrow"
+                today.minusDays(1) -> "Yesterday"
+                else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM"))
+            }
+        }
+
         fun render(ctx: Context, m: AppWidgetManager, ids: IntArray) {
             val s = Store.settings(ctx)
-            val events = Calendars.eventsFor(ctx, LocalDate.now())
-            val (main, sub) = headline(events)
-            val pose = Poses.dayPose(ctx, dayMood(ctx, events))
+            val offset = Store.sheetOffset(ctx)
+            val date = LocalDate.now().plusDays(offset.toLong())
+            val events = Calendars.eventsFor(ctx, date)
+            val (main, sub) = if (offset == 0) headline(events) else {
+                val timed = events.filter { !it.allDay }
+                val summaries = timed.filter { it.mode == "summary" }.groupBy { it.source }.map { (src, list) -> "$src ${Widgets.hours(list.sumOf { it.end - it.start })}" }
+                val first = timed.minByOrNull { it.start }?.let { "first at ${Widgets.time(it.start)}" }
+                dayLabel(date) to listOfNotNull(
+                    if (events.isEmpty()) "Nothing on" else "${events.size} event${if (events.size == 1) "" else "s"}",
+                    summaries.joinToString(" · ").ifBlank { null }, first,
+                ).joinToString(" · ")
+            }
+            val mood = if (offset == 0) dayMood(ctx, events) else {
+                val busy = events.filter { !it.allDay }.sumOf { it.end - it.start }
+                when { events.none { !it.allDay } -> DayMood.EMPTY; events.size >= 5 || busy >= 8 * 3600000L -> DayMood.PACKED; else -> DayMood.FREE }
+            }
+            val pose = Poses.dayPose(ctx, mood)
             for (id in ids) {
                 val v = RemoteViews(ctx.packageName, R.layout.widget_runsheet)
-                v.setTextViewText(R.id.date, LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM")))
+                v.setTextViewText(R.id.date, date.format(DateTimeFormatter.ofPattern("EEEE d MMMM")))
                 v.setTextViewText(R.id.headline, main)
                 v.setTextViewText(R.id.sub, sub)
+                v.setViewVisibility(R.id.btn_today, if (offset == 0) View.GONE else View.VISIBLE)
+                v.setOnClickPendingIntent(R.id.btn_prev, Widgets.broadcast(ctx, ActionReceiver.SHEET_PREV, 23))
+                v.setOnClickPendingIntent(R.id.btn_next, Widgets.broadcast(ctx, ActionReceiver.SHEET_NEXT, 24))
+                v.setOnClickPendingIntent(R.id.btn_today, Widgets.broadcast(ctx, ActionReceiver.SHEET_TODAY, 25))
+                v.setTextViewText(R.id.empty, if (offset == 0) "A free day. Habot approves." else "Nothing on the calendar.")
                 if (s.habotRunSheet) {
                     v.setViewVisibility(R.id.habot_frame, View.VISIBLE)
                     v.setImageViewResource(R.id.habot, pose)
@@ -186,7 +219,7 @@ class RunSheetFactory(private val ctx: Context) : RemoteViewsService.RemoteViews
     private var events: List<Event> = emptyList()
 
     override fun onCreate() {}
-    override fun onDataSetChanged() { events = Calendars.eventsFor(ctx, LocalDate.now()) }
+    override fun onDataSetChanged() { events = Calendars.eventsFor(ctx, LocalDate.now().plusDays(Store.sheetOffset(ctx).toLong())) }
     override fun onDestroy() {}
     override fun getCount() = events.size
     override fun getLoadingView(): RemoteViews? = null

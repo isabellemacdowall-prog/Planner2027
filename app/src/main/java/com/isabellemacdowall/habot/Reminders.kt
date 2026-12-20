@@ -164,6 +164,9 @@ class ActionReceiver : BroadcastReceiver() {
         const val ADD_WALK = "com.isabellemacdowall.habot.ADD_WALK"
         const val TOGGLE_WORKOUT = "com.isabellemacdowall.habot.TOGGLE_WORKOUT"
         const val REFRESH = "com.isabellemacdowall.habot.REFRESH"
+        const val SHEET_PREV = "com.isabellemacdowall.habot.SHEET_PREV"
+        const val SHEET_NEXT = "com.isabellemacdowall.habot.SHEET_NEXT"
+        const val SHEET_TODAY = "com.isabellemacdowall.habot.SHEET_TODAY"
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -174,6 +177,9 @@ class ActionReceiver : BroadcastReceiver() {
             TOGGLE_WORKOUT -> Store.update(ctx) { it.copy(workout = !it.workout) }
             Scheduler.ACTION_TICK -> Scheduler.scheduleTick(ctx)
             REFRESH -> FeedWorker.runNow(ctx)
+            SHEET_PREV -> Store.setSheetOffset(ctx, Store.sheetOffset(ctx) - 1)
+            SHEET_NEXT -> Store.setSheetOffset(ctx, Store.sheetOffset(ctx) + 1)
+            SHEET_TODAY -> Store.setSheetOffset(ctx, 0)
         }
         if (intent.getBooleanExtra("fromNotification", false)) NotificationManagerCompat.from(ctx).cancel(Notifier.NOTIF_ID)
         Widgets.updateAll(ctx)
