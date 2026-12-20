@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -478,8 +479,8 @@ private fun Timeline(events: List<Event>, isToday: Boolean) {
     val allDay = events.filter { it.allDay }
     val timed = events.filter { !it.allDay }.sortedBy { it.start }
     fun hourOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).let { it.hour + it.minute / 60f }
-    val startHour = (timed.minOfOrNull { hourOf(it.start).toInt() } ?: 7).coerceAtMost(7)
-    val endHour = (timed.maxOfOrNull { kotlin.math.ceil(hourOf(it.end).toDouble()).toInt().let { h -> if (h == 0) 24 else h } } ?: 21).coerceAtLeast(21).coerceAtMost(24)
+    val startHour = 0
+    val endHour = 24
     val hourDp = 56.dp
     val labelW = 46.dp
 
@@ -506,12 +507,21 @@ private fun Timeline(events: List<Event>, isToday: Boolean) {
     }
     if (timed.isEmpty() && allDay.isEmpty()) Text("Nothing on the calendar.", color = p.soft, fontSize = 15.sp)
 
+    // A fixed window onto the whole day, midnight to midnight, opening at now (or the first event).
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val focusHour = if (isToday) hourOf(System.currentTimeMillis()) - 1f else (timed.firstOrNull()?.let { hourOf(it.start) - 0.5f } ?: 8f)
+    LaunchedEffect(events, isToday) { scroll.scrollTo(with(density) { (hourDp * focusHour.coerceIn(0f, 24f)).roundToPx() }) }
+    Box(
+        Modifier.fillMaxWidth().height(400.dp).clip(RoundedCornerShape(12.dp))
+            .background(p.bg.copy(alpha = 0.35f)).verticalScroll(scroll).padding(top = 8.dp, bottom = 8.dp),
+    ) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(hourDp * (endHour - startHour))) {
         val area = maxWidth - labelW
         for (h in startHour until endHour) {
             val y = hourDp * (h - startHour)
             Text(
-                java.time.LocalTime.of(h % 24, 0).format(DateTimeFormatter.ofPattern("h a")).lowercase(),
+                if (h == 0) "12 am" else java.time.LocalTime.of(h % 24, 0).format(DateTimeFormatter.ofPattern("h a")).lowercase(),
                 Modifier.offset(y = y - 7.dp).width(labelW), color = p.soft, fontSize = 11.sp,
             )
             Box(Modifier.offset(x = labelW, y = y).width(area).height(1.dp).background(p.line))
@@ -541,5 +551,6 @@ private fun Timeline(events: List<Event>, isToday: Boolean) {
                 Box(Modifier.offset(x = labelW, y = y - 1.dp).width(area).height(2.dp).background(p.accent))
             }
         }
+    }
     }
 }
