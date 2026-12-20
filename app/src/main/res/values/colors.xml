@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rose glass -->
+    <color name="bg">#F4E3EA</color>
+    <color name="card">#99FFFFFF</color>
+    <color name="ink">#3A1228</color>
+    <color name="soft">#7A4760</color>
+    <color name="accent">#B23F69</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="band">#EBC0D0</color>
+    <color name="line">#33B23F69</color>
+    <color name="alert">#E9B2C5</color>
+    <color name="now">#33B23F69</color>
+</resources>

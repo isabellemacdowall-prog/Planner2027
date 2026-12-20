@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Midnight bloom -->
+    <color name="bg">#13050E</color>
+    <color name="card">#14FFFFFF</color>
+    <color name="ink">#FDEEF5</color>
+    <color name="soft">#C99AB2</color>
+    <color name="accent">#FF7EB0</color>
+    <color name="on_accent">#13050E</color>
+    <color name="band">#4D1238</color>
+    <color name="line">#40FF7EB0</color>
+    <color name="alert">#3B0A24</color>
+    <color name="now">#33FF7EB0</color>
+</resources>

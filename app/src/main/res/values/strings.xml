@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Habot Planner</string>
+    <string name="widget_habits">Habot habits</string>
+    <string name="widget_habits_desc">Water, walking, workout and mood, with Habot cheering (or nagging) you on</string>
+    <string name="widget_runsheet">Today\'s run sheet</string>
+    <string name="widget_runsheet_desc">Today\'s events from all your calendars, with Habot reacting to your day</string>
+</resources>
