@@ -116,8 +116,10 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit, onArrange: 
         }
 
         // Sections in the order chosen on the Arrange screen
-        for (section in s.layout) {
-            if (section in s.hiddenSections) continue
+        val order = Store.layout(act)
+        val hiddenSet = Store.hidden(act)
+        for (section in order) {
+            if (section in hiddenSet) continue
             when (section) {
                 "moon" -> {
                 // Tonight's moon and how the day is going
@@ -130,6 +132,17 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit, onArrange: 
                                 Text(Sky.phaseName(nowMs) + " · ${Math.round(Sky.illumination(nowMs) * 100)}% lit", color = p.soft, fontSize = 12.sp)
                                 Text(Nudges.line(act, mood), color = p.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text("$done of $total done today", color = p.soft, fontSize = 13.sp)
+                            }
+                        }
+                        val highlights = remember(rev) { Sky.highlights() }
+                        if (highlights.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            highlights.forEach { h ->
+                                Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("✦", color = p.accent, fontSize = 13.sp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(h, color = p.ink, fontSize = 13.sp)
+                                }
                             }
                         }
                     }

@@ -155,8 +155,11 @@ object Calendars {
     private fun skyEvents(date: LocalDate, from: Long, to: Long): List<Event> {
         val gold = 0xFFE8C77A.toInt()
         val out = Sky.phases(from, to).map { p ->
-            Event("sky_${p.kind}_${p.ms}", p.name + " · " + Widgets.time(p.ms), "", from, to, true, gold, "Sky", "show", "sky")
-        }
+            Event("sky_${p.kind}_${p.ms}", (if (Sky.isSupermoon(p)) "Supermoon" else p.name) + " · " + Widgets.time(p.ms), "", from, to, true, gold, "Sky", "show", "sky")
+        }.toMutableList()
+        val retroToday = Sky.mercuryRetro(date)
+        if (retroToday != Sky.mercuryRetro(date.minusDays(1)))
+            out += Event("sky_merc_$date", if (retroToday) "Mercury retrograde begins" else "Mercury retrograde ends", "", from, to, true, gold, "Sky", "show", "sky")
         return out + Sky.showersOn(date).map { n -> Event("sky_$n", "$n (peak night)", "", from, to, true, gold, "Sky", "show", "sky") }
     }
 

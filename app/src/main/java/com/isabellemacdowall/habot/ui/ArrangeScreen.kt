@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,14 +50,14 @@ private val GAP = 8.dp
 fun ArrangeScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
     val p = LocalPal.current
     val s = remember(rev) { Store.settings(act) }
-    var order by remember(rev) { mutableStateOf(s.layout) }
-    var hidden by remember(rev) { mutableStateOf(s.hiddenSections) }
+    var order by remember { mutableStateOf(Store.layout(act)) }
+    var hidden by remember { mutableStateOf(Store.hidden(act)) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
     val pitch = with(LocalDensity.current) { (ROW + GAP).toPx() }
 
     fun save(o: List<String> = order, h: Set<String> = hidden) {
-        Store.saveSettings(act, Store.settings(act).copy(layout = o, hiddenSections = h))
+        Store.saveLayout(act, o, h)
         act.bump()
     }
 
@@ -72,7 +71,7 @@ fun ArrangeScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
             Text("Arrange", color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 26.sp)
         }
         Spacer(Modifier.height(6.dp))
-        Text("Press and hold a section, then drag it. Switch one off to hide it.", color = p.soft, fontSize = 13.sp)
+        Text("Press and hold a section, then drag it. Tap Shown to hide a section.", color = p.soft, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
         Text("Greeting and stats always stay at the top", color = p.soft, fontSize = 12.sp)
         Spacer(Modifier.height(GAP))
@@ -114,13 +113,15 @@ fun ArrangeScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
                     Text("⋮⋮", color = p.soft, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = if (key in hidden) p.soft else p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(title, color = if (key in hidden) p.soft else p.ink, textDecoration = if (key in hidden) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         Text(desc, color = p.soft, fontSize = 12.sp, maxLines = 1)
                     }
-                    Switch(checked = key !in hidden, onCheckedChange = { on ->
-                        hidden = if (on) hidden - key else hidden + key
-                        save()
-                    })
+                    val shown = key !in hidden
+                    Pill(if (shown) "Shown" else "Hidden", filled = shown, small = true) {
+                        val h = if (shown) hidden + key else hidden - key
+                        hidden = h
+                        save(order, h)
+                    }
                 }
             } }
         }

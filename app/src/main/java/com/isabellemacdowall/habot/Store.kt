@@ -325,6 +325,17 @@ object Store {
     fun setSheetOffset(ctx: Context, offset: Int) =
         prefs(ctx).edit().putInt("sheet_offset", offset.coerceIn(-30, 60)).putLong("sheet_offset_at", System.currentTimeMillis()).apply()
 
+    // Today screen layout, kept apart from the other settings
+    fun layout(ctx: Context): List<String> {
+        val saved = prefs(ctx).getString("layout_order", null)?.split(',')?.filter { it in DEFAULT_LAYOUT }?.distinct() ?: return DEFAULT_LAYOUT
+        return saved + DEFAULT_LAYOUT.filter { it !in saved }
+    }
+    fun hidden(ctx: Context): Set<String> =
+        prefs(ctx).getString("layout_hidden", "")!!.split(',').filter { it in DEFAULT_LAYOUT }.toSet()
+    fun saveLayout(ctx: Context, order: List<String>, hidden: Set<String>) {
+        prefs(ctx).edit().putString("layout_order", order.joinToString(",")).putString("layout_hidden", hidden.joinToString(",")).commit()
+    }
+
     // small flags
     fun flag(ctx: Context, key: String) = prefs(ctx).getBoolean("flag_$key", false)
     fun setFlag(ctx: Context, key: String, v: Boolean = true) = prefs(ctx).edit().putBoolean("flag_$key", v).apply()

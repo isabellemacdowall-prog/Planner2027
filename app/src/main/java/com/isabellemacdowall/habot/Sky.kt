@@ -109,6 +109,91 @@ object Sky {
 
     fun nextPhases(n: Int = 4, from: Long = System.currentTimeMillis()) = phases(from, from + 40L * 86400000).take(n)
 
+    // ---------- moon distance and supermoons ----------
+    /** Earth–moon distance in km (main terms of Meeus, ch. 47; good to a few hundred km). */
+    fun moonDistanceKm(ms: Long): Double {
+        val t = (jdOf(ms) - 2451545.0) / 36525
+        val d = rad(297.8501921 + 445267.1114034 * t)
+        val m = rad(357.5291092 + 35999.0502909 * t)
+        val mp = rad(134.9633964 + 477198.8675055 * t)
+        val f = rad(93.2720950 + 483202.0175233 * t)
+        val e = 1 - 0.002516 * t
+        val terms = arrayOf(
+            intArrayOf(0, 0, 1, 0, -20905355), intArrayOf(2, 0, -1, 0, -3699111), intArrayOf(2, 0, 0, 0, -2955968),
+            intArrayOf(0, 0, 2, 0, -569925), intArrayOf(0, 1, 0, 0, 48888), intArrayOf(0, 0, 0, 2, -3149),
+            intArrayOf(2, 0, -2, 0, 246158), intArrayOf(2, -1, -1, 0, -152138), intArrayOf(2, 0, 1, 0, -170733),
+            intArrayOf(2, -1, 0, 0, -204586), intArrayOf(0, 1, -1, 0, -129620), intArrayOf(1, 0, 0, 0, 108743),
+            intArrayOf(0, 1, 1, 0, 104755),
+        )
+        var sum = 0.0
+        for (x in terms) sum += x[4] * Math.pow(e, abs(x[1]).toDouble()) * cos(x[0] * d + x[1] * m + x[2] * mp + x[3] * f)
+        return 385000.56 + sum / 1000
+    }
+
+    /** A full moon closer than about 362,000 km is commonly called a supermoon. */
+    fun isSupermoon(p: Phase) = p.kind == 2 && moonDistanceKm(p.ms) < 362000
+
+    // ---------- Mercury retrograde ----------
+    private fun helio(el: DoubleArray, jd: Double): Pair<Double, Double> {
+        val t = (jd - 2451545.0) / 36525
+        val a = el[0] + el[1] * t; val e = el[2] + el[3] * t; val i = rad(el[4] + el[5] * t)
+        val l = el[6] + el[7] * t; val w = el[8] + el[9] * t; val o = el[10] + el[11] * t
+        val m = rad((((l - w) % 360) + 540) % 360 - 180); val om = rad(w - o); val on = rad(o)
+        var ea = m + e * sin(m)
+        repeat(10) { ea -= (ea - e * sin(ea) - m) / (1 - e * cos(ea)) }
+        val xp = a * (cos(ea) - e); val yp = a * Math.sqrt(1 - e * e) * sin(ea)
+        val x = (cos(om) * cos(on) - sin(om) * sin(on) * cos(i)) * xp + (-sin(om) * cos(on) - cos(om) * sin(on) * cos(i)) * yp
+        val y = (cos(om) * sin(on) + sin(om) * cos(on) * cos(i)) * xp + (-sin(om) * sin(on) + cos(om) * cos(on) * cos(i)) * yp
+        return x to y
+    }
+
+    // JPL approximate orbital elements (J2000, per century): a, e, I, L, long. perihelion, node
+    private val MERCURY = doubleArrayOf(0.38709927, 0.00000037, 0.20563593, 0.00001906, 7.00497902, -0.00594749, 252.25032350, 149472.67411175, 77.45779628, 0.16047689, 48.33076593, -0.12534081)
+    private val EARTH = doubleArrayOf(1.00000261, 0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166, 35999.37244981, 102.93768193, 0.32327364, 0.0, 0.0)
+
+    private fun mercuryLon(jd: Double): Double {
+        val (mx, my) = helio(MERCURY, jd); val (ex, ey) = helio(EARTH, jd)
+        return (deg(atan2(my - ey, mx - ex)) + 360) % 360
+    }
+
+    fun mercuryRetro(date: LocalDate): Boolean {
+        val jd = jdOf(date.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        val dl = ((mercuryLon(jd + 0.5) - mercuryLon(jd - 0.5)) + 540) % 360 - 180
+        return dl < 0
+    }
+
+    /** The day Mercury's retrograde starts or ends after [from], looking up to [days] ahead. */
+    fun nextRetroChange(from: LocalDate, days: Int = 130): LocalDate? {
+        val now = mercuryRetro(from)
+        for (i in 1..days) { val d = from.plusDays(i.toLong()); if (mercuryRetro(d) != now) return d }
+        return null
+    }
+
+    // ---------- highlights ----------
+    /** Major sky events happening now or in the next [days] days, in plain words. Empty when nothing's on. */
+    fun highlights(today: LocalDate = LocalDate.now(), days: Int = 21): List<String> {
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM")
+        val out = mutableListOf<String>()
+        val zone = ZoneId.systemDefault()
+        val from = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        phases(from, from + days * 86400000L).filter { isSupermoon(it) }.forEach { p ->
+            val d = Instant.ofEpochMilli(p.ms).atZone(zone).toLocalDate()
+            out += (if (d == today) "Supermoon tonight" else "Supermoon " + d.format(fmt)) + " · %,d km away".format(moonDistanceKm(p.ms).toInt())
+        }
+        SHOWERS.forEach { (n, m, dd) ->
+            for (y in listOf(today.year, today.year + 1)) {
+                val peak = LocalDate.of(y, m, dd)
+                val diff = java.time.temporal.ChronoUnit.DAYS.between(today, peak)
+                if (diff in -2..days.toLong()) out += n.removeSuffix(" meteor shower") + " meteors " +
+                    (if (diff == 0L) "peak tonight" else if (diff < 0) "still active (peaked " + peak.format(fmt) + ")" else "peak " + peak.format(fmt))
+            }
+        }
+        val change = nextRetroChange(today)
+        if (mercuryRetro(today)) out += "Mercury retrograde" + (change?.let { " until " + it.minusDays(1).format(fmt) } ?: "")
+        else if (change != null && java.time.temporal.ChronoUnit.DAYS.between(today, change) <= days) out += "Mercury retrograde from " + change.format(fmt)
+        return out
+    }
+
     // ---------- meteor showers ----------
     /** Showers worth a look from the southern hemisphere; peak nights vary by a day or so each year. */
     private val SHOWERS = listOf(
