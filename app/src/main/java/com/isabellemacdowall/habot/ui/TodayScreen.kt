@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -391,6 +392,13 @@ private fun RunSheet(act: MainActivity, deviceOn: Boolean, day: LocalDate, event
             if (deviceOn) Pill("Allow phone calendars", filled = true) { act.requestCalendar() }
             return@Glass
         }
+        var dayView by remember { mutableStateOf(Store.flag(act, "timeline")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill("List", filled = !dayView, small = true) { dayView = false; Store.setFlag(act, "timeline", false) }
+            Pill("Day", filled = dayView, small = true) { dayView = true; Store.setFlag(act, "timeline", true) }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (dayView) { Timeline(events, day == today); return@Glass }
         if (events.isEmpty()) Text("Nothing on the calendar.", color = p.soft, fontSize = 15.sp)
         val now = System.currentTimeMillis()
         events.forEach { e ->
@@ -457,6 +465,80 @@ private fun SkyCard(act: MainActivity, rev: Int) {
                 Spacer(Modifier.width(8.dp))
                 Text(v.name, Modifier.weight(1f), color = p.ink, fontSize = 14.sp)
                 Text((if (v.altitude > 60) "high " else if (v.altitude > 35) "well up " else "low ") + v.direction, color = p.soft, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+/** A Google-style day: hour lines, events as blocks by time, overlaps side by side, a line for now. */
+@Composable
+private fun Timeline(events: List<Event>, isToday: Boolean) {
+    val p = LocalPal.current
+    val zone = java.time.ZoneId.systemDefault()
+    val allDay = events.filter { it.allDay }
+    val timed = events.filter { !it.allDay }.sortedBy { it.start }
+    fun hourOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).let { it.hour + it.minute / 60f }
+    val startHour = (timed.minOfOrNull { hourOf(it.start).toInt() } ?: 7).coerceAtMost(7)
+    val endHour = (timed.maxOfOrNull { kotlin.math.ceil(hourOf(it.end).toDouble()).toInt().let { h -> if (h == 0) 24 else h } } ?: 21).coerceAtLeast(21).coerceAtMost(24)
+    val hourDp = 56.dp
+    val labelW = 46.dp
+
+    // overlapping events share the width: each gets a column within its cluster
+    val col = IntArray(timed.size); val cols = IntArray(timed.size)
+    var i = 0
+    while (i < timed.size) {
+        var j = i; var clusterEnd = timed[i].end
+        val ends = mutableListOf<Long>()
+        while (j < timed.size && (j == i || timed[j].start < clusterEnd)) {
+            val e = timed[j]
+            val free = ends.indexOfFirst { it <= e.start }
+            if (free >= 0) { col[j] = free; ends[free] = e.end } else { col[j] = ends.size; ends += e.end }
+            clusterEnd = maxOf(clusterEnd, e.end); j++
+        }
+        for (k in i until j) cols[k] = ends.size
+        i = j
+    }
+
+    allDay.forEach { e ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(Color(e.color or 0xFF000000.toInt()).copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+            Text(if (e.mode == "summary") "${e.source} block" else e.title, color = p.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (timed.isEmpty() && allDay.isEmpty()) Text("Nothing on the calendar.", color = p.soft, fontSize = 15.sp)
+
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(hourDp * (endHour - startHour))) {
+        val area = maxWidth - labelW
+        for (h in startHour until endHour) {
+            val y = hourDp * (h - startHour)
+            Text(
+                java.time.LocalTime.of(h % 24, 0).format(DateTimeFormatter.ofPattern("h a")).lowercase(),
+                Modifier.offset(y = y - 7.dp).width(labelW), color = p.soft, fontSize = 11.sp,
+            )
+            Box(Modifier.offset(x = labelW, y = y).width(area).height(1.dp).background(p.line))
+        }
+        timed.forEachIndexed { k, e ->
+            val top = hourDp * (hourOf(e.start).coerceAtLeast(startHour.toFloat()) - startHour)
+            val endH = hourOf(e.end).let { if (it < hourOf(e.start)) 24f else it }.coerceAtMost(endHour.toFloat())
+            val height = (hourDp * (endH - hourOf(e.start).coerceAtLeast(startHour.toFloat()))).coerceAtLeast(24.dp)
+            val w = area / cols[k]
+            val c = Color(e.color or 0xFF000000.toInt())
+            val past = isToday && e.end < System.currentTimeMillis()
+            Column(
+                Modifier.offset(x = labelW + w * col[k], y = top).width(w).height(height).padding(1.dp)
+                    .clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = if (past) 0.35f else 0.85f))
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+            ) {
+                Text(if (e.mode == "summary") "${e.source} block" else e.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = if (height > 40.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
+                if (height > 44.dp) Text(Widgets.time(e.start) + " – " + Widgets.time(e.end), color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1)
+            }
+        }
+        if (isToday) {
+            val nowH = hourOf(System.currentTimeMillis())
+            if (nowH >= startHour && nowH <= endHour) {
+                val y = hourDp * (nowH - startHour)
+                Box(Modifier.offset(x = labelW - 4.dp, y = y - 4.dp).size(8.dp).clip(CircleShape).background(p.accent))
+                Box(Modifier.offset(x = labelW, y = y - 1.dp).width(area).height(2.dp).background(p.accent))
             }
         }
     }
