@@ -62,7 +62,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
+fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit, onArrange: () -> Unit) {
     val p = LocalPal.current
     val s = remember(rev) { Store.settings(act) }
     val today = LocalDate.now()
@@ -100,6 +100,8 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
                         Text(today.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), color = p.soft, fontSize = 12.sp)
                         Text("$greet, ${s.name}.", color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Pill("Arrange", small = true, onClick = onArrange)
+                    Spacer(Modifier.width(6.dp))
                     Pill("Settings", small = true, onClick = onSettings)
                 }
                 Spacer(Modifier.height(10.dp))
@@ -111,92 +113,101 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
             }
         }
 
-        // Tonight's moon and how the day is going
-        item {
-            Glass(pad = 12.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(moon, "Tonight's moon", Modifier.size(84.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(Sky.phaseName(nowMs) + " · ${Math.round(Sky.illumination(nowMs) * 100)}% lit", color = p.soft, fontSize = 12.sp)
-                        Text(Nudges.line(act, mood), color = p.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("$done of $total done today", color = p.soft, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-
-        // Water and walking side by side
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CountTile("Water", Widgets.litres(d.water), "of ${Widgets.litres(s.waterGoal)}", d.water, s.waterGoal, s.waterStep, "+${s.waterStep} ml", Modifier.weight(1f),
-                    onAdd = { save { it.copy(water = (it.water + s.waterStep).coerceAtMost(9999)) } },
-                    onUndo = { save { it.copy(water = (it.water - s.waterStep).coerceAtLeast(0)) } })
-                CountTile("Walking", "${d.walk} min", "of ${s.walkGoal}", d.walk, s.walkGoal, s.walkStep, "+${s.walkStep} min", Modifier.weight(1f),
-                    onAdd = { save { it.copy(walk = (it.walk + s.walkStep).coerceAtMost(999)) } },
-                    onUndo = { save { it.copy(walk = (it.walk - s.walkStep).coerceAtLeast(0)) } })
-            }
-        }
-
-        // Workout and mood side by side
-        if (s.workoutOn || s.moodOn) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                if (s.workoutOn) Glass(Modifier.weight(1f), pad = 12.dp) {
-                    Text("Workout", color = p.soft, fontSize = 12.sp)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { save { it.copy(workout = !it.workout) } },
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = d.workout, onCheckedChange = { v -> save { it.copy(workout = v) } })
-                        Text(if (d.workout) "Done" else "Not yet", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    }
-                }
-                if (s.moodOn) Glass(Modifier.weight(1f), pad = 12.dp) {
-                    Text("Mood" + if (d.mood >= 0) " · ${MOODS[d.mood]}" else "", color = p.soft, fontSize = 12.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        MOODS.forEachIndexed { i, m ->
-                            val on = d.mood == i
-                            Box(
-                                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
-                                    .background(if (on) p.accent else p.band)
-                                    .clickable { save { it.copy(mood = if (it.mood == i) -1 else i) } },
-                                contentAlignment = Alignment.Center,
-                            ) { Text(m.take(1), color = if (on) p.onAccent else p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        // Sections in the order chosen on the Arrange screen
+        for (section in s.layout) {
+            if (section in s.hiddenSections) continue
+            when (section) {
+                "moon" -> {
+                // Tonight's moon and how the day is going
+                item {
+                    Glass(pad = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(moon, "Tonight's moon", Modifier.size(84.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(Sky.phaseName(nowMs) + " · ${Math.round(Sky.illumination(nowMs) * 100)}% lit", color = p.soft, fontSize = 12.sp)
+                                Text(Nudges.line(act, mood), color = p.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("$done of $total done today", color = p.soft, fontSize = 13.sp)
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // Your own habits, two to a row
-        s.habits.chunked(2).forEach { pair ->
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { h ->
-                        val v = d.custom[h.id] ?: 0
-                        if (h.type == "check") Glass(Modifier.weight(1f), pad = 12.dp) {
-                            Text(h.name, color = p.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { save { it.copy(custom = it.custom + (h.id to if (v > 0) 0 else 1)) } }, verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = v > 0, onCheckedChange = { on -> save { it.copy(custom = it.custom + (h.id to if (on) 1 else 0)) } })
-                                Text(if (v > 0) "Done" else "Not yet", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            }
-                        } else CountTile(h.name, "$v", "of ${h.goal} ${h.unit}".trim(), v, h.goal, h.step, "+${h.step}", Modifier.weight(1f),
-                            onAdd = { save { it.copy(custom = it.custom + (h.id to v + h.step)) } },
-                            onUndo = { save { it.copy(custom = it.custom + (h.id to (v - h.step).coerceAtLeast(0))) } })
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+                "water_walk" -> {
+                // Water and walking side by side
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CountTile("Water", Widgets.litres(d.water), "of ${Widgets.litres(s.waterGoal)}", d.water, s.waterGoal, s.waterStep, "+${s.waterStep} ml", Modifier.weight(1f),
+                            onAdd = { save { it.copy(water = (it.water + s.waterStep).coerceAtMost(9999)) } },
+                            onUndo = { save { it.copy(water = (it.water - s.waterStep).coerceAtLeast(0)) } })
+                        CountTile("Walking", "${d.walk} min", "of ${s.walkGoal}", d.walk, s.walkGoal, s.walkStep, "+${s.walkStep} min", Modifier.weight(1f),
+                            onAdd = { save { it.copy(walk = (it.walk + s.walkStep).coerceAtMost(999)) } },
+                            onUndo = { save { it.copy(walk = (it.walk - s.walkStep).coerceAtLeast(0)) } })
+                    }
+                }
+
+                }
+                "workout_mood" -> {
+                // Workout and mood side by side
+                if (s.workoutOn || s.moodOn) item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                        if (s.workoutOn) Glass(Modifier.weight(1f), pad = 12.dp) {
+                            Text("Workout", color = p.soft, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { save { it.copy(workout = !it.workout) } },
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = d.workout, onCheckedChange = { v -> save { it.copy(workout = v) } })
+                                Text(if (d.workout) "Done" else "Not yet", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            }
+                        }
+                        if (s.moodOn) Glass(Modifier.weight(1f), pad = 12.dp) {
+                            Text("Mood" + if (d.mood >= 0) " · ${MOODS[d.mood]}" else "", color = p.soft, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                MOODS.forEachIndexed { i, m ->
+                                    val on = d.mood == i
+                                    Box(
+                                        Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+                                            .background(if (on) p.accent else p.band)
+                                            .clickable { save { it.copy(mood = if (it.mood == i) -1 else i) } },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Text(m.take(1), color = if (on) p.onAccent else p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                }
+                "custom" -> {
+                // Your own habits, two to a row
+                s.habits.chunked(2).forEach { pair ->
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { h ->
+                                val v = d.custom[h.id] ?: 0
+                                if (h.type == "check") Glass(Modifier.weight(1f), pad = 12.dp) {
+                                    Text(h.name, color = p.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { save { it.copy(custom = it.custom + (h.id to if (v > 0) 0 else 1)) } }, verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked = v > 0, onCheckedChange = { on -> save { it.copy(custom = it.custom + (h.id to if (on) 1 else 0)) } })
+                                        Text(if (v > 0) "Done" else "Not yet", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                    }
+                                } else CountTile(h.name, "$v", "of ${h.goal} ${h.unit}".trim(), v, h.goal, h.step, "+${h.step}", Modifier.weight(1f),
+                                    onAdd = { save { it.copy(custom = it.custom + (h.id to v + h.step)) } },
+                                    onUndo = { save { it.copy(custom = it.custom + (h.id to (v - h.step).coerceAtLeast(0))) } })
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                }
+                "week" -> item { WeekBars(act, rev) }
+                "heat" -> item { Heat(act, rev) }
+                "runsheet" -> item { RunSheet(act, s.deviceCalendarsOn, sheetDay, events, onDay = { sheetDay = it }) }
+                "sky" -> item { SkyCard(act, rev) }
             }
         }
-
-        // This week and the last two weeks
-        item { WeekBars(act, rev) }
-        item { Heat(act, rev) }
-
-        // Run sheet
-        item { RunSheet(act, s.deviceCalendarsOn, sheetDay, events, onDay = { sheetDay = it }) }
-
-        // The sky
-        item { SkyCard(act, rev) }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }

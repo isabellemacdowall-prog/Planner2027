@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.isabellemacdowall.habot.ui.CelestialTheme
 import com.isabellemacdowall.habot.ui.SettingsScreen
+import com.isabellemacdowall.habot.ui.ArrangeScreen
 import com.isabellemacdowall.habot.ui.TodayScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,8 +64,11 @@ class MainActivity : ComponentActivity() {
             var screen by remember { mutableStateOf("today") }
             CelestialTheme(dark) {
                 BackHandler(enabled = screen != "today") { screen = "today" }
-                if (screen == "settings") SettingsScreen(this, r, onBack = { screen = "today" })
-                else TodayScreen(this, r, onSettings = { screen = "settings" })
+                when (screen) {
+                    "settings" -> SettingsScreen(this, r, onBack = { screen = "today" })
+                    "arrange" -> ArrangeScreen(this, r, onBack = { screen = "today" })
+                    else -> TodayScreen(this, r, onSettings = { screen = "settings" }, onArrange = { screen = "arrange" })
+                }
             }
         }
     }

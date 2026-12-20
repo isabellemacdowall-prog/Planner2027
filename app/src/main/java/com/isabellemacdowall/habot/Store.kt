@@ -70,9 +70,25 @@ data class Settings(
     val placeName: String = "Melbourne",
     /** Local hour for "visible tonight" */
     val skyHour: Int = 22,
+    /** Order of the Today screen's sections, and the ones switched off */
+    val layout: List<String> = DEFAULT_LAYOUT,
+    val hiddenSections: Set<String> = emptySet(),
     val deviceCalendarsOn: Boolean = true,
     /** device calendar id -> "show" | "summary" | "hide" */
     val deviceModes: Map<String, String> = emptyMap(),
+)
+
+val DEFAULT_LAYOUT = listOf("moon", "water_walk", "workout_mood", "custom", "week", "heat", "runsheet", "sky")
+
+val SECTION_NAMES = mapOf(
+    "moon" to ("Tonight's moon" to "Moon phase and today's nudge"),
+    "water_walk" to ("Water and walking" to "Side by side, with quick buttons"),
+    "workout_mood" to ("Workout and mood" to "Tick off a workout, pick a mood"),
+    "custom" to ("Your habits" to "The habits you added in Settings"),
+    "week" to ("This week" to "A bar for each day"),
+    "heat" to ("Last 2 weeks" to "Habit grid and % done"),
+    "runsheet" to ("Run sheet" to "Your day from all calendars"),
+    "sky" to ("Moon and stars" to "Phases, meteor showers, constellations"),
 )
 
 val MOODS = listOf("Low", "Meh", "Okay", "Good", "Great")
@@ -167,6 +183,9 @@ object Store {
                 lon = o.optDouble("lon", d.lon),
                 placeName = o.optString("placeName", d.placeName),
                 skyHour = o.optInt("skyHour", d.skyHour),
+                layout = o.optJSONArray("layout")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+                    ?.filter { it in DEFAULT_LAYOUT }?.distinct()?.let { it + DEFAULT_LAYOUT.filter { k -> k !in it } } ?: d.layout,
+                hiddenSections = o.optJSONArray("hiddenSections")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: d.hiddenSections,
                 deviceCalendarsOn = o.optBoolean("deviceCalendarsOn", d.deviceCalendarsOn),
                 deviceModes = modes,
             )
@@ -187,6 +206,7 @@ object Store {
             .put("pushiness", s.pushiness).put("appearance", s.appearance)
             .put("skyInWidgets", s.skyInWidgets).put("skyOnRunSheet", s.skyOnRunSheet)
             .put("lat", s.lat).put("lon", s.lon).put("placeName", s.placeName).put("skyHour", s.skyHour)
+            .put("layout", JSONArray(s.layout)).put("hiddenSections", JSONArray(s.hiddenSections.toList()))
             .put("deviceCalendarsOn", s.deviceCalendarsOn).put("deviceModes", JSONObject(s.deviceModes as Map<*, *>))
         prefs(ctx).edit().putString("settings", o.toString()).apply()
     }
