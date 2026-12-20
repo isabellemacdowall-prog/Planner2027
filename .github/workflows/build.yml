@@ -27,18 +27,18 @@ jobs:
         run: gradle :app:assembleRelease --stacktrace
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/app-release.apk HabotPlanner.apk
+        run: cp app/build/outputs/apk/release/app-release.apk CelestialPlanner.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: HabotPlanner
-          path: HabotPlanner.apk
+          name: CelestialPlanner
+          path: CelestialPlanner.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Habot Planner build ${{ github.run_number }}
-          body: Download HabotPlanner.apk below and open it on your phone to install or update.
+          name: Celestial Planner build ${{ github.run_number }}
+          body: Download CelestialPlanner.apk below and open it on your phone to install or update.
           make_latest: true
-          files: HabotPlanner.apk
+          files: CelestialPlanner.apk

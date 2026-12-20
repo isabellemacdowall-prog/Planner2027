@@ -28,6 +28,19 @@ data class Feed(
     val enabled: Boolean = true,
 )
 
+/** Dates when some or all calendars are hidden from the run sheet, e.g. leave. calendars empty = all. */
+data class Blackout(
+    val id: String,
+    val name: String,
+    val start: LocalDate,
+    val end: LocalDate,
+    val calendars: Set<String> = emptySet(),
+    val pauseReminders: Boolean = false,
+) {
+    fun covers(date: LocalDate) = !date.isBefore(start) && !date.isAfter(end)
+    fun hides(calKey: String) = calendars.isEmpty() || calKey in calendars
+}
+
 data class DayLog(
     val water: Int = 0,
     val walk: Int = 0,
@@ -45,19 +58,18 @@ data class Settings(
     val workoutOn: Boolean = true,
     val moodOn: Boolean = true,
     val habits: List<Habit> = emptyList(),
-    val habotHabits: Boolean = true,
-    val habotRunSheet: Boolean = true,
-    val habotInNotifications: Boolean = true,
     /** 0 gentle, 1 normal, 2 full Duolingo */
     val pushiness: Int = 1,
-    val skipGarbled: Boolean = true,
-    /** "split" (neon by day, space at night), "neon", "space", "random" */
-    val world: String = "split",
     /** "system", "light", "dark" */
     val appearance: String = "system",
-    val holidays: Set<String> = setOf("christmas", "nye", "valentine", "easter", "lunar", "stpatrick", "halloween", "birthday", "summer"),
-    /** "MM-dd" or "" */
-    val birthday: String = "",
+    val skyInWidgets: Boolean = true,
+    /** Moon phases and meteor showers as all-day events on the run sheet */
+    val skyOnRunSheet: Boolean = true,
+    val lat: Double = Sky.MELBOURNE_LAT,
+    val lon: Double = Sky.MELBOURNE_LON,
+    val placeName: String = "Melbourne",
+    /** Local hour for "visible tonight" */
+    val skyHour: Int = 22,
     val deviceCalendarsOn: Boolean = true,
     /** device calendar id -> "show" | "summary" | "hide" */
     val deviceModes: Map<String, String> = emptyMap(),
@@ -138,8 +150,6 @@ object Store {
             }
             val modes = mutableMapOf<String, String>()
             o.optJSONObject("deviceModes")?.let { m -> m.keys().forEach { k -> modes[k] = m.getString(k) } }
-            val hol = mutableSetOf<String>()
-            o.optJSONArray("holidays")?.let { a -> for (i in 0 until a.length()) hol += a.getString(i) }
             Settings(
                 name = o.optString("name", d.name),
                 waterGoal = o.optInt("waterGoal", d.waterGoal),
@@ -149,15 +159,14 @@ object Store {
                 workoutOn = o.optBoolean("workoutOn", d.workoutOn),
                 moodOn = o.optBoolean("moodOn", d.moodOn),
                 habits = habits,
-                habotHabits = o.optBoolean("habotHabits", d.habotHabits),
-                habotRunSheet = o.optBoolean("habotRunSheet", d.habotRunSheet),
-                habotInNotifications = o.optBoolean("habotInNotifications", d.habotInNotifications),
                 pushiness = o.optInt("pushiness", d.pushiness),
-                skipGarbled = o.optBoolean("skipGarbled", d.skipGarbled),
-                world = o.optString("world", d.world),
                 appearance = o.optString("appearance", d.appearance),
-                holidays = if (o.has("holidays")) hol else d.holidays,
-                birthday = o.optString("birthday", d.birthday),
+                skyInWidgets = o.optBoolean("skyInWidgets", d.skyInWidgets),
+                skyOnRunSheet = o.optBoolean("skyOnRunSheet", d.skyOnRunSheet),
+                lat = o.optDouble("lat", d.lat),
+                lon = o.optDouble("lon", d.lon),
+                placeName = o.optString("placeName", d.placeName),
+                skyHour = o.optInt("skyHour", d.skyHour),
                 deviceCalendarsOn = o.optBoolean("deviceCalendarsOn", d.deviceCalendarsOn),
                 deviceModes = modes,
             )
@@ -175,11 +184,9 @@ object Store {
             .put("name", s.name).put("waterGoal", s.waterGoal).put("waterStep", s.waterStep)
             .put("walkGoal", s.walkGoal).put("walkStep", s.walkStep)
             .put("workoutOn", s.workoutOn).put("moodOn", s.moodOn).put("habits", habits)
-            .put("habotHabits", s.habotHabits).put("habotRunSheet", s.habotRunSheet)
-            .put("habotInNotifications", s.habotInNotifications)
-            .put("pushiness", s.pushiness).put("skipGarbled", s.skipGarbled)
-            .put("world", s.world).put("appearance", s.appearance)
-            .put("holidays", JSONArray(s.holidays.toList())).put("birthday", s.birthday)
+            .put("pushiness", s.pushiness).put("appearance", s.appearance)
+            .put("skyInWidgets", s.skyInWidgets).put("skyOnRunSheet", s.skyOnRunSheet)
+            .put("lat", s.lat).put("lon", s.lon).put("placeName", s.placeName).put("skyHour", s.skyHour)
             .put("deviceCalendarsOn", s.deviceCalendarsOn).put("deviceModes", JSONObject(s.deviceModes as Map<*, *>))
         prefs(ctx).edit().putString("settings", o.toString()).apply()
     }
@@ -228,6 +235,33 @@ object Store {
         prefs(ctx).edit().putString("feeds", a.toString()).apply()
     }
 
+    // ---------- blocked dates ----------
+    fun blackouts(ctx: Context): List<Blackout> {
+        val s = prefs(ctx).getString("blackouts", null) ?: return emptyList()
+        return try {
+            val a = JSONArray(s)
+            (0 until a.length()).map { i ->
+                val b = a.getJSONObject(i)
+                val cals = mutableSetOf<String>()
+                b.optJSONArray("calendars")?.let { c -> for (j in 0 until c.length()) cals += c.getString(j) }
+                Blackout(b.getString("id"), b.getString("name"), LocalDate.parse(b.getString("start")), LocalDate.parse(b.getString("end")), cals, b.optBoolean("pauseReminders"))
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveBlackouts(ctx: Context, list: List<Blackout>) {
+        val a = JSONArray()
+        list.forEach { b ->
+            a.put(JSONObject().put("id", b.id).put("name", b.name).put("start", b.start.toString()).put("end", b.end.toString())
+                .put("calendars", JSONArray(b.calendars.toList())).put("pauseReminders", b.pauseReminders))
+        }
+        prefs(ctx).edit().putString("blackouts", a.toString()).apply()
+    }
+
+    fun remindersPaused(ctx: Context, date: LocalDate = LocalDate.now()) = blackouts(ctx).any { it.pauseReminders && it.covers(date) }
+
     fun feedStatus(ctx: Context, id: String): String = prefs(ctx).getString("feedstatus_$id", "Not synced yet") ?: ""
     fun setFeedStatus(ctx: Context, id: String, status: String) = prefs(ctx).edit().putString("feedstatus_$id", status).apply()
 
@@ -236,10 +270,11 @@ object Store {
         val days = JSONObject()
         prefs(ctx).all.forEach { (k, v) -> if (k.startsWith("day_") && v is String) days.put(k.removePrefix("day_"), JSONObject(v)) }
         return JSONObject()
-            .put("app", "Habot Planner").put("version", 1)
+            .put("app", "Celestial Planner").put("version", 1)
             .put("days", days)
             .put("settings", JSONObject(prefs(ctx).getString("settings", "{}") ?: "{}"))
             .put("reminders", JSONArray(prefs(ctx).getString("reminders", "[]") ?: "[]"))
+            .put("blackouts", JSONArray(prefs(ctx).getString("blackouts", "[]") ?: "[]"))
             .toString(2)
     }
 
@@ -251,6 +286,7 @@ object Store {
         o.optJSONObject("days")?.let { d -> d.keys().forEach { k -> e.putString("day_$k", d.getJSONObject(k).toString()); n++ } }
         o.optJSONObject("settings")?.let { if (it.length() > 0) e.putString("settings", it.toString()) }
         o.optJSONArray("reminders")?.let { if (it.length() > 0) e.putString("reminders", it.toString()) }
+        o.optJSONArray("blackouts")?.let { e.putString("blackouts", it.toString()) }
         e.apply()
         return n
     }

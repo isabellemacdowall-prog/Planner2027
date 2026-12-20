@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A crescent moon and a small star -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M14.5,3.2c-4.9,0.6 -8.6,4.8 -8.6,9.8c0,5.4 4.4,9.8 9.8,9.8c3.1,0 5.9,-1.5 7.7,-3.8c-0.8,0.2 -1.6,0.3 -2.4,0.3c-5.4,0 -9.8,-4.4 -9.8,-9.8c0,-2.5 0.9,-4.7 2.4,-6.4c0.3,0 0.6,0 0.9,0.1z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M19,2l0.7,1.8 1.8,0.7 -1.8,0.7 -0.7,1.8 -0.7,-1.8 -1.8,-0.7 1.8,-0.7z" />
+</vector>

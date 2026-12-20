@@ -9,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -65,7 +64,7 @@ object Scheduler {
 
     fun cancel(ctx: Context, id: Int) = am(ctx).cancel(reminderIntent(ctx, id))
 
-    /** Habot's widgets change mood at these hours even when no reminder fires. */
+    /** The widgets change tone at these hours even when no reminder fires. */
     private val TICK_HOURS = listOf(0, 6, 12, 15, 17, 21)
 
     fun scheduleTick(ctx: Context) {
@@ -94,7 +93,7 @@ object Notifier {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Check-in reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Habot's reminders to log your habits"
+                description = "Reminders to log your habits"
             })
         }
     }
@@ -106,7 +105,6 @@ object Notifier {
         if (!canPost(ctx)) return
         ensureChannel(ctx)
         val s = Store.settings(ctx)
-        val mood = Poses.habitMood(ctx)
         val open = PendingIntent.getActivity(
             ctx, 1, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -116,35 +114,29 @@ object Notifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val b = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_habot)
+            .setSmallIcon(R.drawable.ic_stat_moon)
             .setContentTitle(r.label)
             .setContentText(r.message)
             .setContentIntent(open)
             .setAutoCancel(true)
             .addAction(0, "+${s.waterStep} ml water", water)
             .addAction(0, "Open", open)
-        if (s.habotInNotifications) {
-            val bmp = BitmapFactory.decodeResource(ctx.resources, Poses.habitPose(ctx, mood))
-            if (bmp != null) {
-                b.setLargeIcon(bmp)
-                b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(bmp).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(r.message))
-            }
-        } else {
-            b.setStyle(NotificationCompat.BigTextStyle().bigText(r.message))
-        }
+        b.setLargeIcon(Sky.moonBitmap(192, System.currentTimeMillis(), s.lat))
+        b.setStyle(NotificationCompat.BigTextStyle().bigText(r.message))
+        b.setColor(0xFF5B4BC4.toInt())
         try {
             NotificationManagerCompat.from(ctx).notify(NOTIF_ID, b.build())
         } catch (e: SecurityException) { }
     }
 
-    fun test(ctx: Context) = show(ctx, Reminder(0, "Test from Habot", 0, 0, true, false, "This is how your reminders will look."))
+    fun test(ctx: Context) = show(ctx, Reminder(0, "Test reminder", 0, 0, true, false, "This is how your reminders will look."))
 }
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getIntExtra("id", -1)
         val r = Store.reminders(ctx).firstOrNull { it.id == id } ?: return
-        if (r.enabled && (!r.onlyIfNotLogged || !Store.logged(ctx, LocalDate.now()))) Notifier.show(ctx, r)
+        if (r.enabled && !Store.remindersPaused(ctx) && (!r.onlyIfNotLogged || !Store.logged(ctx, LocalDate.now()))) Notifier.show(ctx, r)
         Scheduler.scheduleOne(ctx, r)
         Widgets.updateAll(ctx)
     }

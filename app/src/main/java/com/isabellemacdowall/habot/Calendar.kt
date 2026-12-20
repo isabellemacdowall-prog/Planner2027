@@ -32,6 +32,8 @@ data class Event(
     val color: Int,
     val source: String,
     val mode: String,
+    /** "d:<id>" phone calendar, "f:<id>" feed, "sky" moon and meteors */
+    val calKey: String = "",
 )
 
 /** A calendar that can be shown on the run sheet, for Settings. */
@@ -85,7 +87,7 @@ object Calendars {
                     if (allDay) { // stored as UTC midnights: move to local midnights
                         start = utcMidnightToLocal(start); end = utcMidnightToLocal(end)
                     }
-                    out += Event("d${c.getLong(0)}_${c.getLong(3)}", c.getString(1) ?: "Busy", c.getString(2) ?: "", start, end, allDay, c.getInt(6), name, mode)
+                    out += Event("d${c.getLong(0)}_${c.getLong(3)}", c.getString(1) ?: "Busy", c.getString(2) ?: "", start, end, allDay, c.getInt(6), name, mode, "d:$calId")
                 }
             }
         } catch (e: SecurityException) { }
@@ -109,7 +111,7 @@ object Calendars {
                 val url = URL(f.url.trim().replaceFirst(Regex("^webcal://", RegexOption.IGNORE_CASE), "https://"))
                 val con = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 20000; readTimeout = 30000
-                    setRequestProperty("User-Agent", "HabotPlanner/1.0 (Android)")
+                    setRequestProperty("User-Agent", "CelestialPlanner/1.0 (Android)")
                     instanceFollowRedirects = true
                 }
                 val code = con.responseCode
@@ -143,11 +145,23 @@ object Calendars {
                 else Ics.parse(file.readText()).also { parsed[f.id] = file.lastModified() to it }
             }
             for ((ev, s, e) in Ics.occurrences(events, from, to)) {
-                out += Event("f${f.id}_${ev.uid}_$s", ev.summary.ifBlank { "Busy" }, ev.location, s, e, ev.allDay, f.color, f.name, f.mode)
+                out += Event("f${f.id}_${ev.uid}_$s", ev.summary.ifBlank { "Busy" }, ev.location, s, e, ev.allDay, f.color, f.name, f.mode, "f:${f.id}")
             }
         }
         return out
     }
+
+    /** The moon's principal phases and meteor shower peaks on this day, as all-day events. */
+    private fun skyEvents(date: LocalDate, from: Long, to: Long): List<Event> {
+        val gold = 0xFFE8C77A.toInt()
+        val out = Sky.phases(from, to).map { p ->
+            Event("sky_${p.kind}_${p.ms}", p.name + " · " + Widgets.time(p.ms), "", from, to, true, gold, "Sky", "show", "sky")
+        }
+        return out + Sky.showersOn(date).map { n -> Event("sky_$n", "$n (peak night)", "", from, to, true, gold, "Sky", "show", "sky") }
+    }
+
+    /** Blocked-date periods that hide something on this day. */
+    fun blackoutsOn(ctx: Context, date: LocalDate) = Store.blackouts(ctx).filter { it.covers(date) }
 
     /** Every event that touches this day, merged and sorted: all-day first, then by start. */
     fun eventsFor(ctx: Context, date: LocalDate): List<Event> {
@@ -155,7 +169,9 @@ object Calendars {
         val from = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val to = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val s = Store.settings(ctx)
-        val all = deviceEvents(ctx, s, from, to) + feedEvents(ctx, from, to)
+        val blocked = blackoutsOn(ctx, date)
+        val all = (deviceEvents(ctx, s, from, to) + feedEvents(ctx, from, to)).filter { e -> blocked.none { it.hides(e.calKey) } } +
+            (if (s.skyOnRunSheet) skyEvents(date, from, to) else emptyList())
         return all.filter { it.end > from && it.start < to || (it.start == it.end && it.start in from until to) }
             .distinctBy { it.key }
             .sortedWith(compareBy<Event>({ !it.allDay }, { it.start }))

@@ -56,7 +56,9 @@ import com.isabellemacdowall.habot.Feed
 import com.isabellemacdowall.habot.Habit
 import com.isabellemacdowall.habot.MainActivity
 import com.isabellemacdowall.habot.Notifier
-import com.isabellemacdowall.habot.Poses
+import com.isabellemacdowall.habot.Blackout
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import com.isabellemacdowall.habot.Reminder
 import com.isabellemacdowall.habot.Scheduler
 import com.isabellemacdowall.habot.Settings
@@ -80,6 +82,8 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
     var editFeed by remember { mutableStateOf<Feed?>(null) }
     var addHabit by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    val blackouts = remember(rev) { Store.blackouts(act) }
+    var editBlackout by remember { mutableStateOf<Blackout?>(null) }
 
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
@@ -93,7 +97,7 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
             val n = Store.import(act, text)
             Scheduler.scheduleAll(act); act.bump()
             Toast.makeText(act, "Imported $n days", Toast.LENGTH_SHORT).show()
-        }.onFailure { Toast.makeText(act, "That file isn't a Habot backup", Toast.LENGTH_LONG).show() }
+        }.onFailure { Toast.makeText(act, "That file isn't a planner backup", Toast.LENGTH_LONG).show() }
     }
 
     LazyColumn(
@@ -115,7 +119,7 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
                 Heading("Reminders")
                 if (!Notifier.canPost(act)) {
                     Spacer(Modifier.height(6.dp))
-                    Text("Notifications are off for Habot.", color = p.accent, fontSize = 15.sp)
+                    Text("Notifications are off for this app.", color = p.accent, fontSize = 15.sp)
                     Spacer(Modifier.height(6.dp))
                     Pill("Allow notifications", filled = true) { act.requestNotifications() }
                 }
@@ -240,36 +244,53 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
             }
         }
 
-        // ---------- Habot ----------
+        // ---------- Blocked dates ----------
         item {
             Glass {
-                Heading("Habot")
-                SwitchRow("In the habits widget", s.habotHabits) { set(s.copy(habotHabits = it)) }
-                SwitchRow("In the run sheet widget", s.habotRunSheet) { set(s.copy(habotRunSheet = it)) }
-                SwitchRow("In notifications", s.habotInNotifications) { set(s.copy(habotInNotifications = it)) }
-                SwitchRow("Hide poses with jumbled signs", s.skipGarbled) { set(s.copy(skipGarbled = it)) }
-                Spacer(Modifier.height(8.dp))
-                Text("How pushy", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Spacer(Modifier.height(6.dp))
-                Choice(listOf(0 to "Gentle", 1 to "Normal", 2 to "Full Duolingo"), s.pushiness) { set(s.copy(pushiness = it)) }
-                Spacer(Modifier.height(12.dp))
-                Text("Habot's world", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Spacer(Modifier.height(6.dp))
-                Choice(listOf("split" to "Neon by day, space at night", "neon" to "Neon sunset", "space" to "Space camp", "random" to "Random each day"), s.world) { set(s.copy(world = it)) }
-                Spacer(Modifier.height(12.dp))
-                Text("Holiday outfits", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Poses.HOLIDAYS.forEach { (key, label) ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable {
-                        set(s.copy(holidays = if (key in s.holidays) s.holidays - key else s.holidays + key))
-                    }, verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = key in s.holidays, onCheckedChange = { on -> set(s.copy(holidays = if (on) s.holidays + key else s.holidays - key)) })
-                        Text(label, color = p.ink, fontSize = 15.sp)
+                Heading("Blocked dates")
+                Text("Hide events for a stretch of days, like leave or a trip. Pick all calendars or just some.", color = p.soft, fontSize = 14.sp)
+                val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+                blackouts.sortedBy { it.start }.forEach { b ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { editBlackout = b }, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(b.name, color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text(b.start.format(fmt) + " – " + b.end.format(fmt) + " · " + (if (b.calendars.isEmpty()) "all calendars" else "${b.calendars.size} calendar${if (b.calendars.size == 1) "" else "s"}") +
+                                (if (b.pauseReminders) " · reminders paused" else ""), color = p.soft, fontSize = 13.sp)
+                        }
                     }
                 }
-                TextSetting("Your birthday (MM-DD, e.g. 07-14)", s.birthday) { v ->
-                    val ok = Regex("^\\d{2}-\\d{2}$").matches(v.trim()) || v.isBlank()
-                    if (ok) set(s.copy(birthday = v.trim())) else Toast.makeText(act, "Use MM-DD, like 07-14", Toast.LENGTH_SHORT).show()
+                Spacer(Modifier.height(8.dp))
+                Pill("Add blocked dates", filled = true) {
+                    editBlackout = Blackout("b" + System.currentTimeMillis().toString(36), "", LocalDate.now(), LocalDate.now().plusDays(7))
                 }
+            }
+        }
+
+        // ---------- Sky and nudges ----------
+        item {
+            Glass {
+                Heading("Sky")
+                SwitchRow("Moon in the widgets", s.skyInWidgets) { set(s.copy(skyInWidgets = it)) }
+                SwitchRow("Moon phases and meteor showers on the run sheet", s.skyOnRunSheet) { set(s.copy(skyOnRunSheet = it)) }
+                Spacer(Modifier.height(8.dp))
+                Text("Stargazing time", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Choice(listOf(20 to "8 pm", 21 to "9 pm", 22 to "10 pm", 23 to "11 pm"), s.skyHour) { set(s.copy(skyHour = it)) }
+                Spacer(Modifier.height(12.dp))
+                Text("Place: ${s.placeName} (%.2f, %.2f)".format(s.lat, s.lon), color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Choice(PLACES.map { it.first to it.first }, s.placeName) { name ->
+                    PLACES.firstOrNull { it.first == name }?.let { (n, ll) -> set(s.copy(placeName = n, lat = ll.first, lon = ll.second)) }
+                }
+            }
+        }
+
+        item {
+            Glass {
+                Heading("Nudges")
+                Text("How hard the widget and reminders push when nothing's logged.", color = p.soft, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                Choice(listOf(0 to "Gentle", 1 to "Normal", 2 to "Full Duolingo"), s.pushiness) { set(s.copy(pushiness = it)) }
             }
         }
 
@@ -278,7 +299,7 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
             Glass {
                 Heading("Appearance")
                 Spacer(Modifier.height(8.dp))
-                Choice(listOf("system" to "Follow phone", "light" to "Rose glass", "dark" to "Midnight bloom"), s.appearance) { set(s.copy(appearance = it)) }
+                Choice(listOf("system" to "Follow phone", "light" to "Moonlight", "dark" to "Midnight sky"), s.appearance) { set(s.copy(appearance = it)) }
             }
         }
 
@@ -289,7 +310,7 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
                 Text("Backups hold your check-ins, settings and reminders. Feed addresses are left out.", color = p.soft, fontSize = 14.sp)
                 Spacer(Modifier.height(8.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Export backup", filled = true) { exporter.launch("habot-backup-${java.time.LocalDate.now()}.json") }
+                    Pill("Export backup", filled = true) { exporter.launch("celestial-planner-backup-${java.time.LocalDate.now()}.json") }
                     Pill("Import backup") { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
                     Pill("Reset today") { Store.resetDay(act); act.bump() }
                     Pill("Clear everything") { confirmClear = true }
@@ -302,7 +323,7 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
             Glass {
                 Heading("About")
                 val v = runCatching { act.packageManager.getPackageInfo(act.packageName, 0).versionName }.getOrNull() ?: "?"
-                Text("Habot Planner $v", color = p.ink, fontSize = 15.sp)
+                Text("Celestial Planner $v", color = p.ink, fontSize = 15.sp)
                 Spacer(Modifier.height(8.dp))
                 Pill("Latest download") { runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL))) } }
             }
@@ -330,6 +351,13 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
                 Store.saveFeeds(act, feeds.filter { it.id != f.id }); Calendars.deleteFeedCache(act, f.id); act.bump(); editFeed = null
             })
     }
+    editBlackout?.let { b ->
+        BlackoutDialog(b, isNew = blackouts.none { it.id == b.id },
+            calendars = feeds.map { "f:${it.id}" to it.name } + devCals.map { "d:${it.id}" to it.name },
+            onDismiss = { editBlackout = null },
+            onSave = { n -> Store.saveBlackouts(act, if (blackouts.any { it.id == n.id }) blackouts.map { if (it.id == n.id) n else it } else blackouts + n); act.bump(); editBlackout = null },
+            onDelete = { Store.saveBlackouts(act, blackouts.filter { it.id != b.id }); act.bump(); editBlackout = null })
+    }
     if (addHabit) HabitDialog(onDismiss = { addHabit = false }) { h -> set(s.copy(habits = s.habits + h)); addHabit = false }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
@@ -339,6 +367,12 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
         dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
     )
 }
+
+private val PLACES = listOf(
+    "Melbourne" to (-37.81 to 144.96), "Bendigo" to (-36.76 to 144.28), "Sydney" to (-33.87 to 151.21),
+    "Brisbane" to (-27.47 to 153.03), "Adelaide" to (-34.93 to 138.60), "Perth" to (-31.95 to 115.86), "Hobart" to (-42.88 to 147.33),
+    "Seoul" to (37.57 to 126.98),
+)
 
 private val MODES = listOf("show" to "Show", "summary" to "Summary", "hide" to "Hide")
 private fun modeName(m: String) = MODES.firstOrNull { it.first == m }?.second ?: "Show"
@@ -405,7 +439,7 @@ private fun ReminderDialog(r: Reminder, isNew: Boolean, onDismiss: () -> Unit, o
         },
         confirmButton = {
             TextButton(enabled = label.isNotBlank(), onClick = {
-                onSave(r.copy(label = label.trim(), message = message.trim().ifBlank { "Time to check in with Habot." }, hour = hour, minute = minute, onlyIfNotLogged = only))
+                onSave(r.copy(label = label.trim(), message = message.trim().ifBlank { "Time to check in." }, hour = hour, minute = minute, onlyIfNotLogged = only))
             }) { Text("Save") }
         },
         dismissButton = {
@@ -493,5 +527,61 @@ private fun HabitDialog(onDismiss: () -> Unit, onAdd: (Habit) -> Unit) {
             }) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BlackoutDialog(
+    b: Blackout, isNew: Boolean, calendars: List<Pair<String, String>>,
+    onDismiss: () -> Unit, onSave: (Blackout) -> Unit, onDelete: () -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val p = LocalPal.current
+    var name by remember { mutableStateOf(b.name) }
+    var start by remember { mutableStateOf(b.start) }
+    var end by remember { mutableStateOf(b.end) }
+    var all by remember { mutableStateOf(b.calendars.isEmpty()) }
+    var chosen by remember { mutableStateOf(b.calendars) }
+    var pause by remember { mutableStateOf(b.pauseReminders) }
+    val fmt = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
+    fun pick(d: LocalDate, set: (LocalDate) -> Unit) =
+        android.app.DatePickerDialog(ctx, { _, y, m, day -> set(LocalDate.of(y, m + 1, day)) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "Block dates" else "Edit blocked dates") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it.take(30) }, label = { Text("Name, e.g. Christmas leave") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Pill("From " + start.format(fmt)) { pick(start) { start = it; if (end.isBefore(it)) end = it } }
+                Pill("To " + end.format(fmt)) { pick(end) { end = if (it.isBefore(start)) start else it } }
+                Row(Modifier.fillMaxWidth().clickable { all = !all }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = all, onCheckedChange = { all = it })
+                    Text("Hide all calendars")
+                }
+                if (!all) calendars.forEach { (key, label) ->
+                    Row(Modifier.fillMaxWidth().clickable { chosen = if (key in chosen) chosen - key else chosen + key }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = key in chosen, onCheckedChange = { on -> chosen = if (on) chosen + key else chosen - key })
+                        Text(label)
+                    }
+                }
+                if (!all && calendars.isEmpty()) Text("Add a feed or allow phone calendars first.", color = p.soft, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth().clickable { pause = !pause }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = pause, onCheckedChange = { pause = it })
+                    Text("Pause reminders on these dates")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank() && (all || chosen.isNotEmpty()), onClick = {
+                onSave(b.copy(name = name.trim(), start = start, end = end, calendars = if (all) emptySet() else chosen, pauseReminders = pause))
+            }) { Text("Save") }
+        },
+        dismissButton = {
+            Row {
+                if (!isNew) TextButton(onClick = onDelete) { Text("Delete") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
     )
 }

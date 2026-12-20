@@ -99,20 +99,19 @@
         </LinearLayout>
 
         <FrameLayout
-            android:id="@+id/habot_frame"
+            android:id="@+id/sky_frame"
             android:layout_width="64dp"
             android:layout_height="64dp"
             android:layout_marginStart="10dp"
-            android:background="@drawable/habot_frame"
+            android:background="@drawable/sky_frame"
             android:clipToOutline="true">
 
             <ImageView
-                android:id="@+id/habot"
+                android:id="@+id/sky"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:contentDescription="Habot"
+                android:contentDescription="Tonight's moon"
                 android:scaleType="centerCrop"
-                android:src="@drawable/habot_fallback" />
         </FrameLayout>
     </LinearLayout>
 
@@ -131,7 +130,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="A free day. Habot approves."
+        android:text="A clear day."
         android:textColor="@color/soft"
         android:textSize="13sp" />
 </LinearLayout>

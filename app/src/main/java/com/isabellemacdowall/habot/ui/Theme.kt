@@ -36,23 +36,23 @@ data class Pal(
     val accent: Color, val onAccent: Color, val band: Color, val line: Color, val alert: Color,
 )
 
-/** Rose glass by day. */
-val Rose = Pal(
-    bg = Color(0xFFF4E3EA), card = Color(0x99FFFFFF), ink = Color(0xFF3A1228), soft = Color(0xFF7A4760),
-    accent = Color(0xFFB23F69), onAccent = Color.White, band = Color(0xFFEBC0D0), line = Color(0x33B23F69), alert = Color(0xFFE9B2C5),
+/** Moonlight by day. */
+val Moonlight = Pal(
+    bg = Color(0xFFEEF0FA), card = Color(0xB3FFFFFF), ink = Color(0xFF1B1E3C), soft = Color(0xFF565A82),
+    accent = Color(0xFF5B4BC4), onAccent = Color.White, band = Color(0xFFD9DCF2), line = Color(0x335B4BC4), alert = Color(0xFFE2DAF6),
 )
 
-/** Midnight bloom by night. */
-val Midnight = Pal(
-    bg = Color(0xFF13050E), card = Color(0x14FFFFFF), ink = Color(0xFFFDEEF5), soft = Color(0xFFC99AB2),
-    accent = Color(0xFFFF7EB0), onAccent = Color(0xFF13050E), band = Color(0xFF4D1238), line = Color(0x40FF7EB0), alert = Color(0xFF3B0A24),
+/** Midnight sky by night. */
+val MidnightSky = Pal(
+    bg = Color(0xFF0A0E24), card = Color(0x14FFFFFF), ink = Color(0xFFF1EEFF), soft = Color(0xFFA9ADD6),
+    accent = Color(0xFFE8C77A), onAccent = Color(0xFF0A0E24), band = Color(0xFF1E2450), line = Color(0x40E8C77A), alert = Color(0xFF2A1E4A),
 )
 
-val LocalPal = staticCompositionLocalOf { Rose }
+val LocalPal = staticCompositionLocalOf { Moonlight }
 
 @Composable
-fun HabotTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val p = if (dark) Midnight else Rose
+fun CelestialTheme(dark: Boolean, content: @Composable () -> Unit) {
+    val p = if (dark) MidnightSky else Moonlight
     val scheme = if (dark) darkColorScheme(
         primary = p.accent, onPrimary = p.onAccent, background = p.bg, onBackground = p.ink,
         surface = p.bg, onSurface = p.ink, surfaceVariant = p.band, onSurfaceVariant = p.soft, outline = p.soft,

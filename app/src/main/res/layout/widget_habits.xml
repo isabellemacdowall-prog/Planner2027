@@ -8,21 +8,20 @@
     android:padding="12dp">
 
     <FrameLayout
-        android:id="@+id/habot_frame"
+        android:id="@+id/sky_frame"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="0.9"
         android:layout_marginEnd="12dp"
-        android:background="@drawable/habot_frame"
+        android:background="@drawable/sky_frame"
         android:clipToOutline="true">
 
         <ImageView
-            android:id="@+id/habot"
+            android:id="@+id/sky"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:contentDescription="Habot"
+            android:contentDescription="Tonight's moon"
             android:scaleType="centerCrop"
-            android:src="@drawable/habot_fallback" />
     </FrameLayout>
 
     <LinearLayout

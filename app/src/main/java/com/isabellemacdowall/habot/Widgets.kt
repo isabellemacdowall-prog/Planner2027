@@ -53,7 +53,7 @@ object Widgets {
     }
 }
 
-/** Habot and today's habits, with quick buttons. Habot gets more dramatic as the day goes on with nothing logged. */
+/** Tonight's moon and today's habits as bars, with quick buttons. The card warms up as the evening nudges start. */
 class HabitsWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
         render(ctx, m, ids)
@@ -64,17 +64,19 @@ class HabitsWidget : AppWidgetProvider() {
         fun render(ctx: Context, m: AppWidgetManager, ids: IntArray) {
             val s = Store.settings(ctx)
             val d = Store.day(ctx)
-            val mood = Poses.habitMood(ctx)
+            val mood = Nudges.mood(ctx)
             val streak = Store.streak(ctx)
-            val hot = mood in setOf(Mood.EVENING, Mood.LAST_CALL, Mood.LOST) && s.pushiness > 0
+            val hot = Nudges.urgent(ctx, mood)
+            val now = System.currentTimeMillis()
+            val moon = if (s.skyInWidgets) Sky.moonBitmap(300, now, s.lat, Sky.phaseName(now)) else null
             for (id in ids) {
                 val v = RemoteViews(ctx.packageName, R.layout.widget_habits)
                 v.setInt(R.id.root, "setBackgroundResource", if (hot) R.drawable.widget_bg_alert else R.drawable.widget_bg)
-                if (s.habotHabits) {
-                    v.setViewVisibility(R.id.habot_frame, View.VISIBLE)
-                    v.setImageViewResource(R.id.habot, Poses.habitPose(ctx, mood))
-                } else v.setViewVisibility(R.id.habot_frame, View.GONE)
-                v.setTextViewText(R.id.line, Poses.habitLine(ctx, mood))
+                if (moon != null) {
+                    v.setViewVisibility(R.id.sky_frame, View.VISIBLE)
+                    v.setImageViewBitmap(R.id.sky, moon)
+                } else v.setViewVisibility(R.id.sky_frame, View.GONE)
+                v.setTextViewText(R.id.line, Nudges.line(ctx, mood))
                 fun bar(key: Int, bar: Int, value: Int, max: Int, text: String) {
                     v.setProgressBar(bar, 100, if (max <= 0) 0 else (value * 100 / max).coerceIn(0, 100), false)
                     v.setTextViewText(key, text)
@@ -100,7 +102,7 @@ class HabitsWidget : AppWidgetProvider() {
     }
 }
 
-/** Today's run sheet from all calendars, with Habot reacting to the day. */
+/** Today's run sheet from all calendars, with tonight's moon in the corner. */
 class RunSheetWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
         render(ctx, m, ids)
@@ -109,25 +111,6 @@ class RunSheetWidget : AppWidgetProvider() {
     }
 
     companion object {
-        fun dayMood(ctx: Context, events: List<Event>, now: Long = System.currentTimeMillis()): DayMood {
-            val timed = events.filter { !it.allDay }
-            val busy = timed.sumOf { (it.end - it.start).coerceAtLeast(0) }
-            val hour = LocalDateTime.now().hour
-            if (timed.isEmpty()) {
-                if (hour >= 20 && Calendars.eventsFor(ctx, LocalDate.now().plusDays(1)).any { !it.allDay && Instant.ofEpochMilli(it.start).atZone(ZoneId.systemDefault()).hour < 10 }) return DayMood.TOMORROW
-                return DayMood.EMPTY
-            }
-            if (timed.any { now in it.start until it.end }) return if (timed.size >= 5 || busy >= 8 * 3600000L) DayMood.PACKED else DayMood.IN_EVENT
-            val next = timed.filter { it.start > now }.minByOrNull { it.start }
-            if (next != null && next.start - now <= 15 * 60000L) return DayMood.SOON
-            if (next == null) {
-                if (hour >= 20 && Calendars.eventsFor(ctx, LocalDate.now().plusDays(1)).any { !it.allDay && Instant.ofEpochMilli(it.start).atZone(ZoneId.systemDefault()).hour < 10 }) return DayMood.TOMORROW
-                return DayMood.DONE
-            }
-            if (timed.size >= 5 || busy >= 8 * 3600000L) return DayMood.PACKED
-            return DayMood.FREE
-        }
-
         fun headline(events: List<Event>, now: Long = System.currentTimeMillis()): Pair<String, String> {
             val timed = events.filter { !it.allDay }
             val cur = timed.firstOrNull { now in it.start until it.end }
@@ -175,25 +158,23 @@ class RunSheetWidget : AppWidgetProvider() {
                     summaries.joinToString(" · ").ifBlank { null }, first,
                 ).joinToString(" · ")
             }
-            val mood = if (offset == 0) dayMood(ctx, events) else {
-                val busy = events.filter { !it.allDay }.sumOf { it.end - it.start }
-                when { events.none { !it.allDay } -> DayMood.EMPTY; events.size >= 5 || busy >= 8 * 3600000L -> DayMood.PACKED; else -> DayMood.FREE }
-            }
-            val pose = Poses.dayPose(ctx, mood)
+            val noon = date.atTime(22, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val moon = if (s.skyInWidgets) Sky.moonBitmap(200, noon, s.lat) else null
+            val hidden = Calendars.blackoutsOn(ctx, date)
             for (id in ids) {
                 val v = RemoteViews(ctx.packageName, R.layout.widget_runsheet)
                 v.setTextViewText(R.id.date, date.format(DateTimeFormatter.ofPattern("EEEE d MMMM")))
                 v.setTextViewText(R.id.headline, main)
-                v.setTextViewText(R.id.sub, sub)
+                v.setTextViewText(R.id.sub, listOfNotNull(sub.ifBlank { null }, hidden.firstOrNull()?.let { "${it.name} (some events hidden)" }, if (moon != null) Sky.phaseName(noon) else null).joinToString(" · "))
                 v.setViewVisibility(R.id.btn_today, if (offset == 0) View.GONE else View.VISIBLE)
                 v.setOnClickPendingIntent(R.id.btn_prev, Widgets.broadcast(ctx, ActionReceiver.SHEET_PREV, 23))
                 v.setOnClickPendingIntent(R.id.btn_next, Widgets.broadcast(ctx, ActionReceiver.SHEET_NEXT, 24))
                 v.setOnClickPendingIntent(R.id.btn_today, Widgets.broadcast(ctx, ActionReceiver.SHEET_TODAY, 25))
-                v.setTextViewText(R.id.empty, if (offset == 0) "A free day. Habot approves." else "Nothing on the calendar.")
-                if (s.habotRunSheet) {
-                    v.setViewVisibility(R.id.habot_frame, View.VISIBLE)
-                    v.setImageViewResource(R.id.habot, pose)
-                } else v.setViewVisibility(R.id.habot_frame, View.GONE)
+                v.setTextViewText(R.id.empty, if (offset == 0) "A clear day." else "Nothing on the calendar.")
+                if (moon != null) {
+                    v.setViewVisibility(R.id.sky_frame, View.VISIBLE)
+                    v.setImageViewBitmap(R.id.sky, moon)
+                } else v.setViewVisibility(R.id.sky_frame, View.GONE)
                 val svc = Intent(ctx, RunSheetService::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                 svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))

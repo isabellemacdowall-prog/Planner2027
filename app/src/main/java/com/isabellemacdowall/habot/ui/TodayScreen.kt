@@ -47,7 +47,11 @@ import com.isabellemacdowall.habot.DayLog
 import com.isabellemacdowall.habot.Event
 import com.isabellemacdowall.habot.MOODS
 import com.isabellemacdowall.habot.MainActivity
-import com.isabellemacdowall.habot.Poses
+import com.isabellemacdowall.habot.Nudges
+import com.isabellemacdowall.habot.Sky
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import com.isabellemacdowall.habot.RunSheetWidget
 import com.isabellemacdowall.habot.Store
 import com.isabellemacdowall.habot.Widgets
@@ -64,8 +68,10 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
     val today = LocalDate.now()
     val d = remember(rev) { Store.day(act, today) }
     val streak = remember(rev) { Store.streak(act, today) }
-    val mood = remember(rev) { Poses.habitMood(act) }
-    val pose = remember(rev) { Poses.habitPose(act, mood) }
+    val mood = remember(rev) { Nudges.mood(act) }
+    val nowMs = remember(rev) { System.currentTimeMillis() }
+    val moon = remember(rev, p) { Sky.moonBitmap(360, nowMs, s.lat).asImageBitmap() }
+    val stars = remember { val r = java.util.Random(11); List(90) { Triple(r.nextFloat(), r.nextFloat(), 0.6f + r.nextFloat() * 1.8f) } }
     val workoutsThisMonth = remember(rev) { (1..today.dayOfMonth).count { Store.day(act, today.withDayOfMonth(it)).workout } }
     var sheetDay by remember { mutableStateOf(today) }
     var events by remember { mutableStateOf<List<Event>?>(null) }
@@ -80,7 +86,8 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
 
     LazyColumn(
         Modifier.fillMaxSize()
-            .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(p.band, p.bg), center = androidx.compose.ui.geometry.Offset(900f, 0f), radius = 1400f))
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p.bg, p.band)))
+            .drawBehind { stars.forEach { (x, y, r) -> drawCircle(p.accent.copy(alpha = 0.35f), r, Offset(x * size.width, y * size.height)) } }
             .statusBarsPadding().navigationBarsPadding(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -104,14 +111,15 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
             }
         }
 
-        // Habot
+        // Tonight's moon and how the day is going
         item {
             Glass(pad = 12.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(pose), "Habot", Modifier.size(76.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                    Image(moon, "Tonight's moon", Modifier.size(84.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(Poses.habitLine(act, mood), color = p.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(Sky.phaseName(nowMs) + " · ${Math.round(Sky.illumination(nowMs) * 100)}% lit", color = p.soft, fontSize = 12.sp)
+                        Text(Nudges.line(act, mood), color = p.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("$done of $total done today", color = p.soft, fontSize = 13.sp)
                     }
                 }
@@ -186,6 +194,9 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
 
         // Run sheet
         item { RunSheet(act, s.deviceCalendarsOn, sheetDay, events, onDay = { sheetDay = it }) }
+
+        // The sky
+        item { SkyCard(act, rev) }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }
@@ -353,17 +364,15 @@ private fun RunSheet(act: MainActivity, deviceOn: Boolean, day: LocalDate, event
         }
         Spacer(Modifier.height(8.dp))
         if (events == null) { Label("Loading…"); return@Glass }
-        if (day == today && Store.settings(act).habotRunSheet) {
+        if (day == today) {
             val (main, sub) = RunSheetWidget.headline(events)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(Poses.dayPose(act, RunSheetWidget.dayMood(act, events))), "Habot", Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(main, color = p.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(sub, color = p.accent, fontSize = 13.sp, maxLines = 2)
-                }
-            }
+            Text(main, color = p.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = p.accent, fontSize = 13.sp, maxLines = 2)
             Spacer(Modifier.height(8.dp))
+        }
+        Calendars.blackoutsOn(act, day).forEach { b ->
+            Text("${b.name}: " + (if (b.calendars.isEmpty()) "all calendars" else "some calendars") + " hidden until ${b.end.format(DateTimeFormatter.ofPattern("d MMM"))}", color = p.soft, fontSize = 13.sp)
+            Spacer(Modifier.height(6.dp))
         }
         if (noSources) {
             Text("Add a calendar to see your day here.", color = p.soft, fontSize = 15.sp)
@@ -400,3 +409,44 @@ private fun RunSheet(act: MainActivity, deviceOn: Boolean, day: LocalDate, event
     }
 }
 
+
+/** Moon phases ahead, the next meteor shower and what's up tonight. */
+@Composable
+private fun SkyCard(act: MainActivity, rev: Int) {
+    val p = LocalPal.current
+    val s = remember(rev) { Store.settings(act) }
+    val phases = remember(rev) { Sky.nextPhases(4) }
+    val shower = remember(rev) { Sky.nextShower() }
+    val at = remember(rev) { Sky.tonightMs(s.skyHour) }
+    val up = remember(rev) { Sky.visible(at, s.lat, s.lon).take(8) }
+    val day = DateTimeFormatter.ofPattern("EEE d MMM")
+    Glass(pad = 14.dp) {
+        Text("The sky", color = p.soft, fontSize = 12.sp)
+        Heading("Moon and stars")
+        Spacer(Modifier.height(8.dp))
+        phases.forEach { ph ->
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(ph.name, Modifier.weight(1f), color = p.ink, fontSize = 14.sp)
+                Text(java.time.Instant.ofEpochMilli(ph.ms).atZone(java.time.ZoneId.systemDefault()).format(day) + ", " + Widgets.time(ph.ms), color = p.soft, fontSize = 13.sp)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(shower.first.removeSuffix(" meteor shower") + " meteors", Modifier.weight(1f), color = p.ink, fontSize = 14.sp)
+            Text("peak around " + shower.second.format(day), color = p.soft, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        val atText = Widgets.time(at)
+        Text("Up at $atText from ${s.placeName}", color = p.soft, fontSize = 12.sp)
+        Spacer(Modifier.height(4.dp))
+        if (up.isEmpty()) Text("Nothing notable above 20° then.", color = p.soft, fontSize = 14.sp)
+        up.forEach { v ->
+            Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Dot(p.accent, Modifier.size(6.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(v.name, Modifier.weight(1f), color = p.ink, fontSize = 14.sp)
+                Text((if (v.altitude > 60) "high " else if (v.altitude > 35) "well up " else "low ") + v.direction, color = p.soft, fontSize = 13.sp)
+            }
+        }
+    }
+}
