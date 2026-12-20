@@ -105,7 +105,7 @@ fun SettingsScreen(act: MainActivity, rev: Int, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Pill("‹ Back", onClick = onBack)
                 Spacer(Modifier.width(12.dp))
-                Text("Settings", color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 32.sp)
+                Text("Settings", color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 26.sp)
             }
         }
 

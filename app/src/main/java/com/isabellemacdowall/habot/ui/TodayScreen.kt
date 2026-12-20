@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,130 +66,243 @@ fun TodayScreen(act: MainActivity, rev: Int, onSettings: () -> Unit) {
     val streak = remember(rev) { Store.streak(act, today) }
     val mood = remember(rev) { Poses.habitMood(act) }
     val pose = remember(rev) { Poses.habitPose(act, mood) }
+    val workoutsThisMonth = remember(rev) { (1..today.dayOfMonth).count { Store.day(act, today.withDayOfMonth(it)).workout } }
     var sheetDay by remember { mutableStateOf(today) }
     var events by remember { mutableStateOf<List<Event>?>(null) }
     LaunchedEffect(rev, sheetDay) { events = withContext(Dispatchers.IO) { Calendars.eventsFor(act, sheetDay) } }
     fun save(f: (DayLog) -> DayLog) { Store.update(act, today, f); act.bump() }
     val hour = LocalTime.now().hour
     val greet = if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"
+    val total = 2 + (if (s.workoutOn) 1 else 0) + (if (s.moodOn) 1 else 0) + s.habits.size
+    val done = listOf(d.water >= s.waterGoal, d.walk >= s.walkGoal).count { it } +
+        (if (s.workoutOn && d.workout) 1 else 0) + (if (s.moodOn && d.mood >= 0) 1 else 0) +
+        s.habits.count { h -> (d.custom[h.id] ?: 0) >= (if (h.type == "check") 1 else h.goal) }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize()
+            .background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(p.band, p.bg), center = androidx.compose.ui.geometry.Offset(900f, 0f), radius = 1400f))
+            .statusBarsPadding().navigationBarsPadding(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Header: date, greeting, three stats
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Label(today.format(DateTimeFormatter.ofPattern("EEEE d MMMM")))
-                    Text("$greet, ${s.name}.", color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 36.sp)
-                }
-                Pill("Settings", onClick = onSettings)
-            }
-        }
-
-        // Habot and how the day is going
-        item {
-            Glass {
+            Glass(pad = 14.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painterResource(pose), "Habot",
-                        Modifier.size(128.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop,
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(Poses.habitLine(act, mood), color = p.accent, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text(if (streak > 0) "🔥 $streak-day streak" else "Start a streak today", color = p.ink, fontSize = 15.sp)
-                        val total = 2 + (if (s.workoutOn) 1 else 0) + (if (s.moodOn) 1 else 0) + s.habits.size
-                        val done = listOf(d.water >= s.waterGoal, d.walk >= s.walkGoal).count { it } +
-                            (if (s.workoutOn && d.workout) 1 else 0) + (if (s.moodOn && d.mood >= 0) 1 else 0) +
-                            s.habits.count { h -> (d.custom[h.id] ?: 0) >= (if (h.type == "check") 1 else h.goal) }
-                        Text("$done of $total done today", color = p.soft, fontSize = 14.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(today.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), color = p.soft, fontSize = 12.sp)
+                        Text("$greet, ${s.name}.", color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Pill("Settings", small = true, onClick = onSettings)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Stat("$streak", "day streak", Modifier.weight(1f))
+                    Stat("$workoutsThisMonth", "workouts", Modifier.weight(1f))
+                    Stat(Widgets.litres(d.water), "water today", Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Habot
+        item {
+            Glass(pad = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(painterResource(pose), "Habot", Modifier.size(76.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(Poses.habitLine(act, mood), color = p.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("$done of $total done today", color = p.soft, fontSize = 13.sp)
                     }
                 }
             }
         }
 
-        // Water
+        // Water and walking side by side
         item {
-            Glass {
-                Label("Water")
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(Widgets.litres(d.water), color = p.ink, fontWeight = FontWeight.Bold, fontSize = 34.sp)
-                    Text("  of ${Widgets.litres(s.waterGoal)}", color = p.soft, fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-                Segments(d.water, s.waterGoal, s.waterStep)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("+${s.waterStep} ml", filled = true) { save { it.copy(water = (it.water + s.waterStep).coerceAtMost(9999)) } }
-                    Pill("Undo", enabled = d.water > 0) { save { it.copy(water = (it.water - s.waterStep).coerceAtLeast(0)) } }
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CountTile("Water", Widgets.litres(d.water), "of ${Widgets.litres(s.waterGoal)}", d.water, s.waterGoal, s.waterStep, "+${s.waterStep} ml", Modifier.weight(1f),
+                    onAdd = { save { it.copy(water = (it.water + s.waterStep).coerceAtMost(9999)) } },
+                    onUndo = { save { it.copy(water = (it.water - s.waterStep).coerceAtLeast(0)) } })
+                CountTile("Walking", "${d.walk} min", "of ${s.walkGoal}", d.walk, s.walkGoal, s.walkStep, "+${s.walkStep} min", Modifier.weight(1f),
+                    onAdd = { save { it.copy(walk = (it.walk + s.walkStep).coerceAtMost(999)) } },
+                    onUndo = { save { it.copy(walk = (it.walk - s.walkStep).coerceAtLeast(0)) } })
             }
         }
 
-        // Walking
-        item {
-            Glass {
-                Label("Walking")
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${d.walk} min", color = p.ink, fontWeight = FontWeight.Bold, fontSize = 34.sp)
-                    Text("  of ${s.walkGoal}", color = p.soft, fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-                Segments(d.walk, s.walkGoal, s.walkStep)
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("+${s.walkStep} min", filled = true) { save { it.copy(walk = (it.walk + s.walkStep).coerceAtMost(999)) } }
-                    Pill("Undo", enabled = d.walk > 0) { save { it.copy(walk = (it.walk - s.walkStep).coerceAtLeast(0)) } }
-                }
-            }
-        }
-
-        // Workout, custom habits and mood
-        item {
-            Glass {
-                if (s.workoutOn) CheckRow("Workout", d.workout) { v -> save { it.copy(workout = v) } }
-                s.habits.forEach { h ->
-                    val v = d.custom[h.id] ?: 0
-                    if (h.type == "check") CheckRow(h.name, v > 0) { on -> save { it.copy(custom = it.custom + (h.id to if (on) 1 else 0)) } }
-                    else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(h.name, color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            Text("$v of ${h.goal} ${h.unit}".trim(), color = p.soft, fontSize = 14.sp)
-                        }
-                        Pill("+${h.step}", filled = true) { save { it.copy(custom = it.custom + (h.id to v + h.step)) } }
-                        Spacer(Modifier.width(6.dp))
-                        Pill("Undo", enabled = v > 0) { save { it.copy(custom = it.custom + (h.id to (v - h.step).coerceAtLeast(0))) } }
+        // Workout and mood side by side
+        if (s.workoutOn || s.moodOn) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                if (s.workoutOn) Glass(Modifier.weight(1f), pad = 12.dp) {
+                    Text("Workout", color = p.soft, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable { save { it.copy(workout = !it.workout) } },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = d.workout, onCheckedChange = { v -> save { it.copy(workout = v) } })
+                        Text(if (d.workout) "Done" else "Not yet", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
-                if (s.moodOn) {
-                    Spacer(Modifier.height(6.dp))
-                    Text("Mood" + if (d.mood >= 0) ": ${MOODS[d.mood]}" else "", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                if (s.moodOn) Glass(Modifier.weight(1f), pad = 12.dp) {
+                    Text("Mood" + if (d.mood >= 0) " · ${MOODS[d.mood]}" else "", color = p.soft, fontSize = 12.sp)
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         MOODS.forEachIndexed { i, m ->
                             val on = d.mood == i
                             Box(
-                                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(if (on) p.accent else p.card)
+                                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(if (on) p.accent else p.band)
                                     .clickable { save { it.copy(mood = if (it.mood == i) -1 else i) } },
                                 contentAlignment = Alignment.Center,
-                            ) { Text(m, color = if (on) p.onAccent else p.ink, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) }
+                            ) { Text(m.take(1), color = if (on) p.onAccent else p.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
             }
         }
 
-        // Run sheet
-        item {
-            RunSheet(act, s.deviceCalendarsOn, sheetDay, events, onDay = { sheetDay = it })
+        // Your own habits, two to a row
+        s.habits.chunked(2).forEach { pair ->
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { h ->
+                        val v = d.custom[h.id] ?: 0
+                        if (h.type == "check") Glass(Modifier.weight(1f), pad = 12.dp) {
+                            Text(h.name, color = p.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { save { it.copy(custom = it.custom + (h.id to if (v > 0) 0 else 1)) } }, verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = v > 0, onCheckedChange = { on -> save { it.copy(custom = it.custom + (h.id to if (on) 1 else 0)) } })
+                                Text(if (v > 0) "Done" else "Not yet", color = p.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            }
+                        } else CountTile(h.name, "$v", "of ${h.goal} ${h.unit}".trim(), v, h.goal, h.step, "+${h.step}", Modifier.weight(1f),
+                            onAdd = { save { it.copy(custom = it.custom + (h.id to v + h.step)) } },
+                            onUndo = { save { it.copy(custom = it.custom + (h.id to (v - h.step).coerceAtLeast(0))) } })
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
 
-        // Last 7 days
-        item { Week(act, rev) }
-        item { Spacer(Modifier.height(24.dp)) }
+        // This week and the last two weeks
+        item { WeekBars(act, rev) }
+        item { Heat(act, rev) }
+
+        // Run sheet
+        item { RunSheet(act, s.deviceCalendarsOn, sheetDay, events, onDay = { sheetDay = it }) }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier = Modifier) {
+    val p = LocalPal.current
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(p.card).padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Text(value, color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, maxLines = 1)
+        Text(label, color = p.soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun CountTile(
+    name: String, value: String, of: String, n: Int, goal: Int, step: Int, addLabel: String, modifier: Modifier,
+    onAdd: () -> Unit, onUndo: () -> Unit,
+) {
+    val p = LocalPal.current
+    Glass(modifier, pad = 12.dp) {
+        Text(name, color = p.soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = p.ink, fontWeight = FontWeight.Bold, fontSize = 24.sp, maxLines = 1)
+            Text(" $of", color = p.soft, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Segments(n, goal, step)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill(addLabel, Modifier.weight(1f), filled = true, small = true, onClick = onAdd)
+            Pill("−", enabled = n > 0, small = true, onClick = onUndo)
+        }
+    }
+}
+
+/** This week: a bar for each day, as full as the day was. */
+@Composable
+private fun WeekBars(act: MainActivity, rev: Int) {
+    val p = LocalPal.current
+    val today = LocalDate.now()
+    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    val s = remember(rev) { Store.settings(act) }
+    val scores = remember(rev) {
+        (0..6).map { i ->
+            val day = monday.plusDays(i.toLong())
+            if (day.isAfter(today)) -1f else score(s, Store.day(act, day))
+        }
+    }
+    val total = 2 + (if (s.workoutOn) 1 else 0) + (if (s.moodOn) 1 else 0) + s.habits.size
+    val doneSum = scores.filter { it >= 0 }.sumOf { Math.round(it * total).toInt() }
+    val possible = scores.count { it >= 0 } * total
+    Glass(pad = 14.dp) {
+        Row {
+            Text("This week", Modifier.weight(1f), color = p.soft, fontSize = 12.sp)
+            Text("$doneSum of $possible done", color = p.soft, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            scores.forEach { sc ->
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)) {
+                    val f = sc.coerceAtLeast(0f)
+                    if (f < 1f) Box(Modifier.fillMaxWidth().weight(1f - f + 0.0001f).clip(RoundedCornerShape(8.dp)).background(if (sc < 0) p.line else p.band))
+                    if (f > 0f) Box(Modifier.fillMaxWidth().weight(f).clip(RoundedCornerShape(8.dp)).background(p.accent))
+                }
+            }
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { i, l ->
+                Text(l, Modifier.weight(1f), color = if (i == today.dayOfWeek.value - 1) p.ink else p.soft,
+                    fontWeight = if (i == today.dayOfWeek.value - 1) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+    }
+}
+
+private fun score(s: com.isabellemacdowall.habot.Settings, d: DayLog): Float {
+    val parts = mutableListOf(d.water >= s.waterGoal, d.walk >= s.walkGoal)
+    if (s.workoutOn) parts += d.workout
+    if (s.moodOn) parts += d.mood >= 0
+    s.habits.forEach { h -> parts += (d.custom[h.id] ?: 0) >= (if (h.type == "check") 1 else h.goal) }
+    return parts.count { it }.toFloat() / parts.size
+}
+
+/** The last two weeks: one square per habit per day, and the share done. */
+@Composable
+private fun Heat(act: MainActivity, rev: Int) {
+    val p = LocalPal.current
+    val s = remember(rev) { Store.settings(act) }
+    val today = LocalDate.now()
+    val days = (13 downTo 0).map { today.minusDays(it.toLong()) }
+    val logs = remember(rev) { days.map { Store.day(act, it) } }
+    val rows = buildList<Pair<String, List<Float>>> {
+        add("Water" to logs.map { (it.water.toFloat() / s.waterGoal).coerceAtMost(1f) })
+        add("Walk" to logs.map { (it.walk.toFloat() / s.walkGoal).coerceAtMost(1f) })
+        if (s.workoutOn) add("Workout" to logs.map { if (it.workout) 1f else 0f })
+        if (s.moodOn) add("Mood" to logs.map { if (it.mood >= 0) 1f else 0f })
+    }
+    val pct = if (rows.isEmpty()) 0 else Math.round(rows.sumOf { r -> r.second.count { it >= 1f } }.toFloat() * 100 / (rows.size * days.size))
+    Glass(pad = 14.dp) {
+        Row {
+            Text("Habits", Modifier.weight(1f), color = p.soft, fontSize = 12.sp)
+            Text("last 2 weeks", color = p.soft, fontSize = 12.sp)
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("$pct%", color = p.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 40.sp)
+            Text("  of habits done", color = p.soft, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        rows.forEach { (name, vals) ->
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.width(56.dp), color = p.soft, fontSize = 11.sp, maxLines = 1)
+                vals.forEach { v ->
+                    Box(Modifier.weight(1f).padding(1.5.dp).aspectRatio(1f).clip(RoundedCornerShape(4.dp))
+                        .background(if (v <= 0f) p.band else p.accent.copy(alpha = 0.35f + 0.65f * v)))
+                }
+            }
+        }
     }
 }
 
@@ -232,9 +347,9 @@ private fun RunSheet(act: MainActivity, deviceOn: Boolean, day: LocalDate, event
                     },
                 )
             }
-            Pill("‹") { onDay(day.minusDays(1)) }
+            Pill("‹", small = true) { onDay(day.minusDays(1)) }
             Spacer(Modifier.width(6.dp))
-            Pill("›") { onDay(day.plusDays(1)) }
+            Pill("›", small = true) { onDay(day.plusDays(1)) }
         }
         Spacer(Modifier.height(8.dp))
         if (events == null) { Label("Loading…"); return@Glass }
@@ -285,34 +400,3 @@ private fun RunSheet(act: MainActivity, deviceOn: Boolean, day: LocalDate, event
     }
 }
 
-@Composable
-private fun Week(act: MainActivity, rev: Int) {
-    val p = LocalPal.current
-    val s = remember(rev) { Store.settings(act) }
-    val today = LocalDate.now()
-    val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
-    val logs = remember(rev) { days.map { Store.day(act, it) } }
-    val rows = buildList {
-        add("Water" to logs.map { it.water >= s.waterGoal })
-        add("Walking" to logs.map { it.walk >= s.walkGoal })
-        if (s.workoutOn) add("Workout" to logs.map { it.workout })
-        if (s.moodOn) add("Mood" to logs.map { it.mood >= 0 })
-    }
-    Glass {
-        Label("Last 7 days")
-        Spacer(Modifier.height(8.dp))
-        Row {
-            Spacer(Modifier.width(80.dp))
-            days.forEach { dd ->
-                Text(dd.format(DateTimeFormatter.ofPattern("EEEEE")), Modifier.weight(1f), color = if (dd == today) p.ink else p.soft,
-                    fontWeight = if (dd == today) FontWeight.Bold else FontWeight.Normal, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-        }
-        rows.forEach { (name, marks) ->
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.width(80.dp), color = p.ink, fontSize = 14.sp)
-                marks.forEach { m -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Dot(if (m) p.accent else p.band, Modifier.size(16.dp)) } }
-            }
-        }
-    }
-}

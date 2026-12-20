@@ -68,15 +68,15 @@ fun HabotTheme(dark: Boolean, content: @Composable () -> Unit) {
 val Serif = FontFamily.Serif
 
 @Composable
-fun Glass(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Glass(modifier: Modifier = Modifier, pad: androidx.compose.ui.unit.Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPal.current
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(p.card)
-            .border(1.dp, p.line, RoundedCornerShape(22.dp))
-            .padding(16.dp),
+            .border(1.dp, p.line, RoundedCornerShape(20.dp))
+            .padding(pad),
         content = content,
     )
 }
@@ -91,22 +91,22 @@ fun Heading(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, color = LocalPal.current.ink, fontFamily = Serif, fontWeight = FontWeight.SemiBold, fontSize = 24.sp)
 }
 
-/** A rounded tap target with words: filled for the main action, outlined for the rest. */
+/** A rounded tap target with words: filled for the main action, outlined for the rest. small: for tiles. */
 @Composable
-fun Pill(text: String, modifier: Modifier = Modifier, filled: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun Pill(text: String, modifier: Modifier = Modifier, filled: Boolean = false, enabled: Boolean = true, small: Boolean = false, onClick: () -> Unit) {
     val p = LocalPal.current
     val shape = RoundedCornerShape(999.dp)
     Box(
         modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = if (small) 36.dp else 44.dp)
             .clip(shape)
             .background(if (filled) p.accent else Color.Transparent)
             .border(1.5.dp, if (enabled) p.accent else p.line, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 6.dp else 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = if (filled) p.onAccent else if (enabled) p.ink else p.soft, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(text, color = if (filled) p.onAccent else if (enabled) p.ink else p.soft, fontWeight = FontWeight.SemiBold, fontSize = if (small) 13.sp else 15.sp, maxLines = 1)
     }
 }
 
